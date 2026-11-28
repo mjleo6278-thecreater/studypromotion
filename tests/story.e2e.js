@@ -73,6 +73,16 @@ const SHOTS = process.env.SHOTS;
     await page.click('#ver-tabs [data-ver-tab="4.5"]'); // 4.5.1·4.6이 나온 뒤로는 4.5 탭을 골라야 보인다
     await page.waitForSelector('[data-ver="4.5"] .ver-story:not([hidden]) [data-story="shower-1"]');
     assert(true, '업데이트 소식 4.5 칸에 업데이트 이야기 보기 단추');
+    // 찾기 쉽게: 4.5 칩에 재생 표시, 단추는 그 버전 소식 맨 위(목록보다 위)
+    // (2026-11-28 사용자: "해당 업데이트 칸에서 영상 다시 볼 수 있게 해줘" — 41개 버전 칩 중 4.5를 골라 맨 아래까지 내려야 보였다)
+    const mark = await page.evaluate(() => {
+      const chips = [...document.querySelectorAll('#ver-tabs [data-ver-tab]')];
+      const sec = document.querySelector('[data-ver="4.5"]'), btn = sec.querySelector('.ver-story'), list = sec.querySelector('ul.news');
+      return { with: chips.filter((c) => c.querySelector('.ver-play')).map((c) => c.dataset.verTab), label: chips.find((c) => c.dataset.verTab === '4.5').getAttribute('aria-label'), above: !!(btn.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) };
+    });
+    assert(mark.with.join() === '4.5', '이야기가 있는 4.5 칩에만 재생 표시 ' + mark.with.join());
+    assert(/업데이트 이야기 있음/.test(mark.label), '4.5 칩 읽어 주기에 이야기 있음');
+    assert(mark.above, '업데이트 이야기 단추가 4.5 소식 목록보다 위');
     await page.evaluate(() => document.querySelector('#news-panel').scrollIntoView({ block: 'start' }));
     await shot(page, 'app-news-button.png');
     await ctx.close();
