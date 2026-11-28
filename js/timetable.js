@@ -3,7 +3,8 @@
    ‘하루’ 보기: 날짜별 시간표, 그날의 일정(계획대로 했는지)과 공부 기록. 앞으로의 날도 열어 일정을 넣을 수 있다.
    ‘주간’ 보기: 월~일 학교 시간표 모양. 옅은 칸 = 일정, 오른쪽 진한 줄 = 실제 공부.
    홈에는 오늘 하루를 한 줄로 줄인 띠와 지금·다음 일정이 나온다.
-   지나간 칸을 누르면 공부 시간을 직접 적는 창(app.js), 앞으로의 칸을 누르면 일정 창(events.js)이 열린다. */
+   지나간 칸을 누르면 공부 시간을 직접 적는 창(app.js), 앞으로의 칸을 누르면 일정 창(events.js)이 열린다.
+   공부 기록이 칠해진 칸을 누르면 그 기록 창(같은 app.js 창, 과목·시각·메모 고치기와 지우기)이 열린다 (v4.6.5). */
 (function () {
   'use strict';
   const App = window.App;
@@ -219,7 +220,8 @@
     $('#ttv-legend').hidden = !d.subjects.length;
     $('#ttv-grid').innerHTML = gridHTML(d, key);
     const untimed = d.tl.untimed ? `시각 없는 기록 ${fm(d.tl.untimed)}(직접 기록·끝낸 할 일)은 칸에 칠하지 않아요. ` : '';
-    $('#ttv-foot').innerHTML = `<span class="muted small">${untimed}${future ? '칸을 누르면 그 시각으로 일정을 넣어요.' : key === tk ? '지나간 칸을 누르면 공부 시간을, 앞으로의 칸을 누르면 일정을 넣어요.' : '칸을 누르면 그 시각부터 공부 시간을 적을 수 있어요.'}</span>` +
+    const painted = d.tl.hours.some((h) => h.segs.some((g) => !g.live));
+    $('#ttv-foot').innerHTML = `<span class="muted small">${untimed}${future ? '칸을 누르면 그 시각으로 일정을 넣어요.' : key === tk ? '지나간 칸을 누르면 공부 시간을, 앞으로의 칸을 누르면 일정을 넣어요.' : '칸을 누르면 그 시각부터 공부 시간을 적을 수 있어요.'}${painted ? ' 칠해진 칸을 누르면 그 기록을 고치거나 지울 수 있어요.' : ''}</span>` +
       (d.list.length ? `<button type="button" class="btn link tt-share" data-tt-share="${key}">인증 이미지</button>` : '');
     $('#ttv-plans-title').textContent = key === tk ? '오늘 일정' : '이날의 일정';
     $('#ttv-log-panel').hidden = future;
@@ -389,15 +391,46 @@
     window.Events.open({ date: key, start: d.getHours() * 60 + d.getMinutes() });
   }
 
-  // 시간표 칸을 누르면 그 10분 칸부터
+  // 누른 시각 t에 칠해진 공부: { live } 또는 { s: 기록 } 또는 null.
+  // 바로 옆(tol ms 안)을 눌러도 그 기록으로 본다 (몇 분짜리 짧은 기록도 손가락으로 누를 수 있게). 겹치면 위에 그려진 것(나중에 시작한 것)
+  function recordAt(key, t, tol) {
+    const [d0, d1] = dayRange(key);
+    const gapOf = (a, b) => (b <= a ? Infinity : t < a ? a - t : t >= b ? t - b : 0);
+    const lv = live();
+    if (lv && gapOf(Math.max(lv.from, d0), Math.min(lv.to, d1)) <= tol) return { live: lv };
+    let best = null;
+    store.get().sessions.forEach((s) => {
+      const sp = Stats.sessionSpan(s);
+      if (!sp) return;
+      const a = Math.max(sp[0], d0), g = gapOf(a, Math.min(sp[1], d1));
+      if (g > tol) return;
+      if (!best || g < best.g || (g === best.g && a > best.a)) best = { s, g, a };
+    });
+    return best ? { s: best.s } : null;
+  }
+  // 기록이 칠해진 곳을 눌렀으면 그 기록 창을 연다 (true). 재는 중인 곳이면 타이머로 안내
+  function openRecordAt(key, t, tol) {
+    const hit = recordAt(key, t, tol);
+    if (!hit) return false;
+    if (hit.live) { toast('지금 재는 중인 공부예요. 멈추면 기록돼요', { action: '타이머 보기', onAction: () => App.go('timer') }); return true; }
+    return !!(App.openLog && App.openLog({ edit: hit.s.id }));
+  }
+
+  // 시간표 칸을 누르면 그 10분 칸부터. 공부 기록이 칠해진 곳을 누르면 그 기록 창 (v4.6.5)
   $('#ttv-grid').addEventListener('click', (e) => {
     const row = e.target.closest('[data-tt-row]');
     if (!row) return;
     const bar = row.querySelector('.tt-bar');
     const r = bar.getBoundingClientRect();
-    const slot = e.target.closest('.tt-bar') ? Math.max(0, Math.min(5, Math.floor(((e.clientX - r.left) / r.width) * 6))) : 0;
+    const inBar = !!e.target.closest('.tt-bar');
     const key = viewKey();
-    const start = dayRange(key)[0] + (+row.dataset.ttRow * 60 + slot * 10) * 60000;
+    const d0 = dayRange(key)[0];
+    if (inBar && r.width > 0) {
+      const t = d0 + (+row.dataset.ttRow * 60 + Math.max(0, Math.min(60, ((e.clientX - r.left) / r.width) * 60))) * 60000;
+      if (openRecordAt(key, t, (8 / r.width) * 3600000)) return; // 8px 안
+    }
+    const slot = inBar ? Math.max(0, Math.min(5, Math.floor(((e.clientX - r.left) / r.width) * 6))) : 0;
+    const start = d0 + (+row.dataset.ttRow * 60 + slot * 10) * 60000;
     if (start >= now() - 60000 && !window.Events) { toast('아직 오지 않은 시간이에요. 지나간 시간에만 공부를 추가할 수 있어요'); return; }
     pickTime(key, start, plansOf(key, store.get(), null));
   });
@@ -411,6 +444,8 @@
     const lo = +col.closest('.wk').dataset.lo;
     const r = col.getBoundingClientRect();
     const key = col.dataset.wkCol;
+    // 공부 기록(오른쪽 진한 줄)이 있는 시각을 누르면 그 기록 창 (4px 안)
+    if (openRecordAt(key, keyDate(key).getTime() + (lo + (e.clientY - r.top) / HH) * 3600000, (4 / HH) * 3600000)) return;
     const min = Math.floor(((lo + (e.clientY - r.top) / HH) * 60) / 30) * 30;
     const start = keyDate(key).getTime() + min * 60000;
     const [d0, d1] = dayRange(key);

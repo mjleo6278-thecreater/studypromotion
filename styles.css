@@ -1708,6 +1708,8 @@ html.story-on, html.story-on body { overflow: hidden; }
 .log-mode { display: flex; width: 100%; box-sizing: border-box; margin: 4px 0 12px; }
 .log-mode .seg-btn { flex: 1 1 0; justify-content: center; padding: 7px 6px; font-size: 13.5px; }
 .ask-box #log-desc { margin: 0 0 12px; }
+/* v4.6.5: 타임테이블의 기록 칸을 누르면 같은 창이 그 기록 창(고치기·지우기)으로 열린다 */
+#log-del { margin-right: auto; }
 .log-clock { display: grid; grid-template-columns: 1fr 1fr; gap: 0 12px; }
 .log-clock[hidden], #log-dur[hidden] { display: none; }
 .clock-input { gap: 4px; }
