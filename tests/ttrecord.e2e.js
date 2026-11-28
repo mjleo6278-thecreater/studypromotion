@@ -233,6 +233,19 @@ const SHOTS = process.env.SHOTS || '';
   await page.waitForTimeout(200);
   st = await state(page);
   assert(st.sessions.filter((x) => x.label === '밤 공부').length === 1 && st.sessions.find((x) => x.id === 'sw-late').minutes === 30, '되돌리기로 나눈 기록까지 원래대로');
+  // 하루 24시간까지(v4.6.4)와 함께: 고치는 기록은 자기 몫을 빼고 센다 (어제: 시각 없는 기록 23시간 5분 + 이 기록 30분 → 이 기록은 55분까지)
+  await page.evaluate(([e]) => App.store.update((s) => { s.sessions.push({ id: 'big-1', subjectId: null, minutes: 1385, endedAt: e - 3 * 3600000, label: '직접 기록', manual: true }); }), [y24]);
+  await page.waitForTimeout(150);
+  await tapRow(page, 23, 0.8);
+  await page.fill('#log-sm', '00'); // 23:00 ~ 24:00 = 1시간
+  await page.tap('#log-ok');
+  await page.waitForTimeout(250);
+  assert(await page.isVisible('#log-dlg') && /하루 24시간까지예요\. .*55분 남았어요/.test(await toastOf(page)) && (await state(page)).sessions.find((x) => x.id === 'sw-late').minutes === 30, '24시간을 넘게 고치면 막고, 자기 몫을 뺀 남은 시간(55분)을 알려 줌: ' + await toastOf(page));
+  await page.fill('#log-sm', '10'); // 23:10 ~ 24:00 = 50분 (자기 몫을 안 빼면 25분만 남아 막혔을 것)
+  await page.tap('#log-ok');
+  await page.waitForTimeout(250);
+  s = (await state(page)).sessions.find((x) => x.id === 'sw-late');
+  assert(await page.isHidden('#log-dlg') && s.minutes === 50 && s.endedAt === y24 - 1, '남은 시간 안이면 고쳐짐 (23:10 ~ 24:00, 50분)');
 
   /* ===== 11) 어두운 화면 ===== */
   if (SHOTS) {
