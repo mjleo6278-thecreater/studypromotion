@@ -1,4 +1,4 @@
-// 하루 공부 기록은 24시간까지 (v4.6.3): 남은 시간 계산, 넘친 날 맞추기, 끝낸 할 일 넣기, 저장소에서 바로잡기
+// 하루 공부 기록은 24시간까지 (v4.6.4): 남은 시간 계산, 넘친 날 맞추기, 끝낸 할 일 넣기, 저장소에서 바로잡기
 const test = require('node:test');
 const assert = require('node:assert');
 const Stats = require('../js/stats.js');

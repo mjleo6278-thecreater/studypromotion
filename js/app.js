@@ -4,7 +4,7 @@
 
   let storage = null;
   try { storage = window.localStorage; storage.getItem('x'); } catch (e) { storage = null; }
-  // 하루 공부 기록은 24시간까지 (v4.6.3): 넘친 날은 저장하기 전에 손으로 적은 기록부터 줄이고(stats.js fitDays), 뺀 시간을 한 번 알린다
+  // 하루 공부 기록은 24시간까지 (v4.6.4): 넘친 날은 저장하기 전에 손으로 적은 기록부터 줄이고(stats.js fitDays), 뺀 시간을 한 번 알린다
   let dayCut = 0;
   function noteDayCut(min) {
     dayCut += min;

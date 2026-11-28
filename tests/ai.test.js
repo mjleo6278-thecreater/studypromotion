@@ -224,7 +224,7 @@ test('공부 기록: 앞날이나 아직 오지 않은 시각은 받지 않는�
   assert.strictEqual(res.ops.length, 0);
   assert.match(res.rejected[1], /아직 오지 않은 시각/);
 });
-test('공부 기록: 하루 24시간이 넘게 되면 받지 않고 그날 남은 시간을 알려 준다 (v4.6.3)', () => {
+test('공부 기록: 하루 24시간이 넘게 되면 받지 않고 그날 남은 시간을 알려 준다 (v4.6.4)', () => {
   Stats.setDayStart(0);
   const st = sample();
   // 11/13에 이미 23시간 (60분 + 직접 기록 1320분)
