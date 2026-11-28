@@ -103,6 +103,9 @@
   });
   renderLockChips();
 
+  // 스톱워치가 재는 중에 잠글 때 고르는 두 가지 (확인 창의 단추 이름과 안내 줄 머리말)
+  const KEEP_LABEL = '스톱워치 켜 둔 채 잠그기', ONLY_LABEL = '폰만 잠그기';
+
   // 잠글 과목 고르기: 확인 창 안에 과목 칩을 넣는다 (스톱워치가 재는 중이면 그 과목, 아니면 위 ‘과목’ 칸이 먼저 골라져 있다)
   //  swSid: 재는 중인 스톱워치 과목('' = 과목 없이, null = 스톱워치 안 켬)  tm: 집중 타이머가 진행 중이면 'focus'
   function lockAskBody(pick, swSid, tm) {
@@ -125,20 +128,26 @@
         b.setAttribute('aria-checked', String(on));
         b.tabIndex = on ? 0 : -1;
       });
+      // [굵은 머리말, 설명] 줄들
       const lines = [];
       if (swSid != null) {
-        lines.push('재고 있던 스톱워치는 멈추지 않고 이어서 재요. 화면을 꺼 둔 시간도 그대로 세요.');
-        if (pick !== swSid) {
-          const SW = window.Stopwatch, live = SW && SW.live ? SW.live() : null;
-          const m = live ? Math.floor((live.to - live.from) / 60000) : 0;
-          const ro = (id) => name(id) + (id ? Stats.josa(name(id), '으로/로') : '으로');
-          lines.push(`지금까지 잰 ${m >= 1 ? Stats.formatMinutes(m) : '시간'}은 ${ro(swSid)} 기록하고, ${ro(pick)} 이어서 재요.`);
-        }
+        // 스톱워치가 재는 중이면 두 가지 중에 고른다: 켜 둔 채 잠그기(이어서 잼) / 폰만 잠그기(스톱워치는 기록하고 멈춤, 잠금이 따로 기록)
+        const SW = window.Stopwatch, live = SW && SW.live ? SW.live() : null;
+        const m = live ? Math.floor((live.to - live.from) / 60000) : 0;
+        const fm = Stats.formatMinutes(m);
+        const ro = (id) => name(id) + (id ? Stats.josa(name(id), '으로/로') : '으로');
+        const keep = pick === swSid ? '잠금 중에도 스톱워치가 이어서 재요.'
+          : m >= 1 ? `지금까지 잰 ${fm}${Stats.josa(fm, '은/는')} ${ro(swSid)} 기록하고, 잠금 중에는 ${ro(pick)} 이어서 재요.`
+            : `스톱워치를 ${ro(pick)} 바꿔서 잠금 중에도 이어서 재요.`;
+        const only = (m >= 1 ? `스톱워치는 지금까지 잰 ${fm}${Stats.josa(fm, '을/를')} ${ro(swSid)} 기록하고 멈춰요.` : '스톱워치는 멈춰요(1분이 안 돼서 기록하지 않아요).')
+          + ` 잠금 시간은 ${ro(pick)} 따로 기록돼요.`;
+        lines.push([KEEP_LABEL, keep]);
+        lines.push([ONLY_LABEL, only]);
       }
-      else lines.push('화면을 꺼 둔 시간도 공부 시간으로 세요.');
-      if (tm === 'focus') lines.push('진행 중인 집중 타이머는 멈추고 지금까지를 기록해요.');
-      lines.push('중간에 그만두려면 3초 길게 눌러야 해요.');
-      note.textContent = lines.join('\n');
+      lines.push(['', '화면을 꺼 둔 시간도 공부 시간으로 세요.']);
+      if (tm === 'focus') lines.push(['', '진행 중인 집중 타이머는 멈추고 지금까지를 기록해요.']);
+      lines.push(['', '중간에 그만두려면 3초 길게 눌러야 해요.']);
+      note.innerHTML = lines.map(([b, t]) => `<span class="lock-ask-line">${b ? `<b>${App.esc(b)}</b> ` : ''}${App.esc(t)}</span>`).join('');
     };
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-lsub]');
@@ -171,19 +180,31 @@
     const SW = window.Stopwatch;
     const live = SW && SW.live ? SW.live() : null;
     const valid = (id) => (id && App.subjectById(id) ? id : '');
-    // 스톱워치가 재는 중이면 멈추지 않고 그대로 둔다 (잠금 시간은 스톱워치가 재므로 같은 시간이 두 번 쌓이지 않게 잠금은 따로 기록하지 않는다)
+    // 스톱워치가 재는 중이면 고른다 (v4.6.6 사용자 요청):
+    //  - 켜 둔 채 잠그기: 스톱워치가 이어서 잰다. 잠금 시간은 스톱워치가 재므로 같은 시간이 두 번 쌓이지 않게 잠금은 따로 기록하지 않는다
+    //  - 폰만 잠그기: 스톱워치는 지금까지를 기록하고 멈추고, 잠금이 고른 과목으로 따로 기록한다
     // 집중 타이머는 끝나는 소리가 잠금 중에 울리지 않게 지금까지를 기록하고 멈춘다
     const swSid = live ? valid(live.subjectId) : null;
     const tm = App.timerBusy ? App.timerBusy() : null;
     const body = lockAskBody(live ? swSid : valid(sel && sel.value), swSid, tm);
     asking = true;
     let yes;
-    try { yes = await ask(`${Stats.formatMinutes(mins)} 동안 잠글까요?`, { ok: '잠그기', extra: body.box }); } finally { asking = false; }
+    try {
+      yes = await ask(`${Stats.formatMinutes(mins)} 동안 잠글까요?`, swSid != null ? { ok: KEEP_LABEL, alt: ONLY_LABEL, extra: body.box } : { ok: '잠그기', extra: body.box });
+    } finally { asking = false; }
     if (!yes || lock) return;
     const sid = valid(body.picked());
     let swOn = !!(SW && SW.running());
-    // 다른 과목을 골랐으면 스톱워치도 지금까지를 기록하고 그 과목으로 이어서 잰다
-    if (swOn && SW.switchSubject) { await SW.switchSubject(sid); swOn = SW.running(); }
+    if (swOn && yes === 'alt') {
+      // 폰만 잠그기: 스톱워치는 지금까지를 기록하고 멈춘다
+      await SW.stop();
+      swOn = SW.running();
+      if (swOn) return; // 멈추지 못했으면(다른 확인 창이 떠 있는 등) 잠그지 않는다
+    } else if (swOn && SW.switchSubject) {
+      // 켜 둔 채 잠그기: 다른 과목을 골랐으면 스톱워치도 지금까지를 기록하고 그 과목으로 이어서 잰다
+      await SW.switchSubject(sid);
+      swOn = SW.running();
+    }
     if (App.timerBusy && App.timerBusy()) App.stopTimer();
     // 위 ‘과목’ 칸도 고른 과목으로 (다음에 잠그거나 집중 타이머를 켤 때 그대로)
     if (sel && sel.value !== sid) { sel.value = sid; sel.dispatchEvent(new Event('change', { bubbles: true })); }

@@ -3348,6 +3348,10 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .lock-subj-chip.active .sel-dot.none { box-shadow: inset 0 0 0 1.5px currentColor; }
 .lock-subj-chip.active .sel-dot:not(.none) { box-shadow: 0 0 0 1.5px var(--ink-text); }
 .lock-ask-note { white-space: pre-line; color: var(--muted); font-size: 13.5px; line-height: 1.55; word-break: keep-all; }
+/* 안내 줄 (v4.6.6): 스톱워치가 재는 중이면 맨 위 두 줄이 아래 두 단추의 설명 */
+.lock-ask-line { display: block; }
+.lock-ask-line + .lock-ask-line { margin-top: 4px; }
+.lock-ask-line b { color: var(--text); font-weight: 600; }
 /* 잠금 화면: 같이 재는 스톱워치 */
 .lock-sw { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #ddd; font-size: 14px; font-variant-numeric: tabular-nums; }
 .lock-sw[hidden] { display: none; }
