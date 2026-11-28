@@ -1836,10 +1836,42 @@
   const APP_DATE = '2026년 11월 29일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
-  /* 업데이트 소식: 버전별 탭. index.html의 <section class="ver">마다 탭이 하나씩 생기고, 맨 위(최신)가 먼저 보인다 */
+  /* 업데이트 소식: 큰 버전(앞자리 4·3·2)마다 접는 칸, 칸 안에 버전 칩. index.html의 <section class="ver">마다 칩이 하나씩 생긴다.
+     한 번에 한 칸만 펼치고, 소식(#about-news)은 펼친 칸 안으로 옮겨 그 칸의 칩 바로 아래에 보인다.
+     처음엔 지금 버전이 든 칸을 펼치고 지금 버전을 보여 준다 (v4.7) */
   const verSecs = $$('#about-news .ver');
+  const verMajor = (v) => String(v).split('.')[0];
+  const verGroups = [];
+  verSecs.forEach((x) => {
+    const m = verMajor(x.dataset.ver);
+    let g = verGroups.find((y) => y.m === m);
+    if (!g) verGroups.push((g = { m, list: [] }));
+    g.list.push(x);
+  });
+  // '2026년 11월 19일' 두 개 → '11월 19일 ~ 29일' (달이 다르면 '11월 30일 ~ 12월 2일', 해가 다르면 해까지)
+  function verRange(g) {
+    const p = (d) => { const m = /(\d+)년\s*(\d+)월\s*(\d+)일/.exec(d || ''); return m ? { y: m[1], mo: m[2], d: m[3] } : null; };
+    const a = p(g.list[g.list.length - 1].dataset.date), z = p(g.list[0].dataset.date);
+    if (!a || !z) return '';
+    const md = (x) => `${x.mo}월 ${x.d}일`;
+    if (a.y !== z.y) return `${a.y}년 ${md(a)} ~ ${z.y}년 ${md(z)}`;
+    if (a.mo === z.mo && a.d === z.d) return md(a);
+    return `${md(a)} ~ ${a.mo === z.mo ? z.d + '일' : md(z)}`;
+  }
+  let verOpen = ''; // 펼친 큰 버전 ('' = 모두 접힘)
+  function openVerGroup(m) {
+    verOpen = m;
+    $$('#ver-tabs .ver-grp').forEach((g) => {
+      const on = g.dataset.major === m;
+      g.classList.toggle('open', on);
+      g.querySelector('.ver-grp-head').setAttribute('aria-expanded', String(on));
+      g.querySelector('.ver-grp-body').hidden = !on;
+      if (on) g.querySelector('.ver-grp-body').appendChild($('#about-news'));
+    });
+  }
   function showVer(v) {
     if (!verSecs.some((x) => x.dataset.ver === v)) v = verSecs.length ? verSecs[0].dataset.ver : '';
+    if (verMajor(v) !== verOpen) openVerGroup(verMajor(v));
     verSecs.forEach((x) => { x.hidden = x.dataset.ver !== v; });
     $$('#ver-tabs [data-ver-tab]').forEach((b) => {
       const on = b.dataset.verTab === v;
@@ -1849,17 +1881,38 @@
     });
   }
   if (verSecs.length) {
-    $('#ver-tabs').innerHTML = verSecs.map((x, i) => `<button type="button" class="chip" role="tab" data-ver-tab="${esc(x.dataset.ver)}" aria-label="버전 ${esc(x.dataset.ver)}${i ? '' : ' (최신)'}">${esc(x.dataset.ver)}${i ? '' : '<span class="ver-new">최신</span>'}</button>`).join('');
+    const latest = verSecs[0].dataset.ver;
+    $('#ver-tabs').innerHTML = verGroups.map((g) => `<div class="ver-grp" data-major="${esc(g.m)}">`
+      + `<button type="button" class="ver-grp-head" id="ver-grp-h-${esc(g.m)}" aria-expanded="false" aria-controls="ver-grp-b-${esc(g.m)}"><b>버전 ${esc(g.m)}</b><span class="ver-grp-meta">업데이트 ${g.list.length}번 · ${esc(verRange(g))}</span></button>`
+      + `<div class="ver-grp-body" id="ver-grp-b-${esc(g.m)}" role="region" aria-labelledby="ver-grp-h-${esc(g.m)}" hidden>`
+      + `<div class="ver-tabs" role="tablist" aria-label="버전 ${esc(g.m)} 고르기">`
+      + g.list.map((x) => { const v = x.dataset.ver; const top = v === latest; return `<button type="button" class="chip" role="tab" data-ver-tab="${esc(v)}" aria-label="버전 ${esc(v)}${top ? ' (최신)' : ''}">${esc(v)}${top ? '<span class="ver-new">최신</span>' : ''}</button>`; }).join('')
+      + '</div></div></div>').join('');
     verSecs.forEach((x) => {
       x.setAttribute('role', 'tabpanel');
       x.setAttribute('aria-label', `버전 ${x.dataset.ver}에서 달라진 점`);
       x.insertAdjacentHTML('afterbegin', `<p class="ver-when"><b>버전 ${esc(x.dataset.ver)}</b><span class="muted"> · ${esc(x.dataset.date)} 업데이트</span></p>`);
     });
-    $('#ver-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-ver-tab]'); if (b) showVer(b.dataset.verTab); });
+    $('#ver-tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ver-tab]');
+      if (b) { showVer(b.dataset.verTab); return; }
+      const h = e.target.closest('.ver-grp-head');
+      if (!h) return;
+      const m = h.parentNode.dataset.major;
+      const before = h.getBoundingClientRect().top;
+      if (m === verOpen) openVerGroup(''); // 펼친 칸을 다시 누르면 접는다
+      else showVer(verGroups.find((y) => y.m === m).list[0].dataset.ver); // 다른 칸을 펼치면 그 칸에서 가장 새 버전을 보여 준다
+      // 위 칸이 접히면서 누른 제목이 위로 밀려 올라가지 않게, 누른 제목을 손가락 아래 그 자리에 둔다
+      const moved = h.getBoundingClientRect().top - before;
+      if (Math.abs(moved) > 1) window.scrollBy(0, moved);
+    });
     $('#ver-tabs').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const list = $$('#ver-tabs [data-ver-tab]');
-      const n = list[list.indexOf(document.activeElement) + (e.key === 'ArrowRight' ? 1 : -1)];
+      const box = e.target.closest('.ver-tabs');
+      const list = box ? Array.from(box.querySelectorAll('[data-ver-tab]')) : [];
+      const i = list.indexOf(document.activeElement);
+      if (i < 0) return;
+      const n = list[i + (e.key === 'ArrowRight' ? 1 : -1)];
       if (!n) return;
       e.preventDefault();
       showVer(n.dataset.verTab);

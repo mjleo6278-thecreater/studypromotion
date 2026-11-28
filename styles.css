@@ -1682,6 +1682,17 @@ input[type="search"]::-webkit-search-cancel-button {
 .ver-tabs .chip { flex: none; font-variant-numeric: tabular-nums; }
 .ver-new { margin-left: 5px; font-size: 11px; font-weight: 600; opacity: .75; }
 .ver[hidden] { display: none; }
+/* v4.7: 큰 버전(앞자리)마다 접는 칸. 한 번에 한 칸만 펼치고, 펼친 칸 안에 칩과 소식이 나온다 */
+.ver-grp { border-top: 1px solid var(--line); }
+.ver-grp:first-child { border-top: 0; }
+.ver-grp-head { display: flex; align-items: baseline; gap: 8px; width: 100%; min-height: 48px; padding: 12px 2px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ver-grp-head b { font-size: 15px; flex: none; }
+.ver-grp-meta { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; min-width: 0; }
+.ver-grp-head::after { content: '+'; margin-left: auto; padding-left: 8px; font-size: 18px; line-height: 1; color: var(--muted); align-self: center; }
+.ver-grp.open .ver-grp-head::after { content: '−'; }
+@media (hover: hover) { :where(:root:not(.touch)) .ver-grp-head:hover b { text-decoration: underline; text-underline-offset: 3px; } }
+.ver-grp-body { padding: 0 2px 14px; }
+.ver-grp-body[hidden] { display: none; }
 .ver-when { margin: 12px 0 0; font-size: 14px; }
 .ver .news { margin-top: 6px; }
 /* 업데이트 소식의 '업데이트 이야기 보기' (js/story.js가 컷씬이 있는 웹 배포본에서만 보이게 한다) */

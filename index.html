@@ -859,9 +859,10 @@
 
       <div class="panel" id="news-panel">
         <h2>업데이트 소식</h2>
-        <p class="muted small ver-help">버전을 누르면 그때 달라진 점이 나와요.</p>
-        <div class="ver-tabs" id="ver-tabs" role="tablist" aria-label="버전 고르기"></div>
-        <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날) -->
+        <p class="muted small ver-help">큰 버전을 펼치고 버전을 누르면 그때 달라진 점이 나와요.</p>
+        <!-- 큰 버전(앞자리)마다 접는 칸과 버전 칩을 js/app.js가 여기에 만든다. 펼친 칸 안으로 #about-news를 옮겨 소식을 보여 준다 -->
+        <div class="ver-groups" id="ver-tabs"></div>
+        <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날). 앞자리가 새로 바뀌면 큰 버전 칸도 저절로 하나 생긴다 -->
         <div id="about-news">
           <section class="ver" data-ver="4.6.4" data-date="2026년 11월 29일">
             <ul class="news">
