@@ -3352,6 +3352,15 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .lock-ask-line { display: block; }
 .lock-ask-line + .lock-ask-line { margin-top: 4px; }
 .lock-ask-line b { color: var(--text); font-weight: 600; }
+/* 가로 화면 (높이가 낮을 때): 왼쪽에 과목과 안내, 오른쪽에 단추 (스크롤 없이 세 단추가 한 화면에) */
+@media (max-height: 520px) and (min-width: 640px) {
+  #ask .ask-box:has(> #ask-extra:not([hidden])) { width: min(760px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 210px; column-gap: 22px; align-items: start; }
+  #ask .ask-box:has(> #ask-extra:not([hidden])) > #ask-msg { grid-column: 1; grid-row: 1; }
+  #ask .ask-box:has(> #ask-extra:not([hidden])) > #ask-extra { grid-column: 1; grid-row: 2; }
+  #ask .ask-box:has(> #ask-extra:not([hidden])) > .ask-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; flex-direction: column-reverse; align-items: stretch; }
+  .lock-subj { margin-bottom: 10px; }
+  .lock-ask-line + .lock-ask-line { margin-top: 2px; }
+}
 /* 잠금 화면: 같이 재는 스톱워치 */
 .lock-sw { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #ddd; font-size: 14px; font-variant-numeric: tabular-nums; }
 .lock-sw[hidden] { display: none; }
