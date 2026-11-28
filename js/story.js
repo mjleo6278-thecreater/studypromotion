@@ -117,7 +117,19 @@
     markSeen(s);
     open(s);
   });
-  available().then((ok) => { if (ok) document.querySelectorAll('[data-story]').forEach((b) => { const p = b.closest('.ver-story'); (p || b).hidden = false; }); });
+  // 볼 수 있으면 단추를 보이고, 이야기가 있는 버전 칩(#ver-tabs)에 작은 재생 표시를 붙여 41개 버전 중에서도 찾기 쉽게
+  available().then((ok) => {
+    if (!ok) return;
+    document.querySelectorAll('[data-story]').forEach((b) => {
+      const p = b.closest('.ver-story'); (p || b).hidden = false;
+      const sec = b.closest('[data-ver]'), v = sec && sec.dataset.ver;
+      const chip = v && Array.from(document.querySelectorAll('#ver-tabs [data-ver-tab]')).find((c) => c.dataset.verTab === v);
+      if (!chip || chip.querySelector('.ver-play')) return;
+      chip.insertAdjacentHTML('beforeend', '<svg class="ic ver-play" aria-hidden="true"><use href="#i-play"/></svg>');
+      chip.setAttribute('aria-label', (chip.getAttribute('aria-label') || '버전 ' + v) + ', 업데이트 이야기 있음');
+      chip.title = '업데이트 이야기가 있어요';
+    });
+  });
 
   /* ---------- 업데이트한 뒤 처음 열 때 한 번 ---------- */
   // 그 버전이거나(4.5, 4.5.1 …), 그 버전 전에 마지막으로 열고 건너뛰어 올라온 사람(4.4.1 → 4.6)에게
