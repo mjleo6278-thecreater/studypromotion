@@ -21,6 +21,7 @@ const ASSETS = [
   './js/plan.js',
   './js/share.js',
   './js/ui.js',
+  './js/folders.js',
   './js/cardlink.js',
   './js/formulas.js',
   './js/app.js',

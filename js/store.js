@@ -22,6 +22,7 @@
       events: [], // 일정 (schedule.js 참고)
       sessions: [],
       decks: [],
+      folders: [], // 덱 폴더 { id, name, createdAt } (덱에는 folderId, js/folders.js 참고)
       cards: [],
       reviewLog: [], // { cardId, grade, at }
       exams: [], // { id, name, date }
@@ -47,6 +48,7 @@
       events: Array.isArray(data.events) ? data.events : [],
       sessions: Array.isArray(data.sessions) ? data.sessions : [],
       decks: Array.isArray(data.decks) ? data.decks : [],
+      folders: Array.isArray(data.folders) ? data.folders : [],
       cards: Array.isArray(data.cards) ? data.cards : [],
       reviewLog: Array.isArray(data.reviewLog) ? data.reviewLog : [],
       exams: Array.isArray(data.exams) ? data.exams : [],

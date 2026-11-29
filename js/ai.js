@@ -798,8 +798,13 @@
     if (!decks.length) return Core.DEFAULT_DECK;
     if (!force && (decks.some((d) => d.name === S.deck) || S.deck === Core.DEFAULT_DECK)) return S.deck; // 전에 고른 덱 (새 덱을 골랐으면 없을 때 다시 만든다)
     const hasDefault = decks.some((d) => d.name === Core.DEFAULT_DECK);
+    // 덱 폴더(js/folders.js)가 있으면 폴더별 제목 아래 짧은 이름으로
+    const Fo = window.Folders, st = store.get();
+    const opts = Fo && Fo.list(st).length
+      ? [].concat(...Fo.sections(st).map((sec) => [{ head: sec.f ? sec.f.name : '폴더 밖' }].concat(sec.decks.map((d) => ({ value: d.name, label: sec.f ? Fo.shortName(d.name, sec.f.name) : d.name })))))
+      : decks.map((d) => ({ value: d.name, label: d.name }));
     const v = await App.choose('어느 덱에 저장할까요?',
-      decks.map((d) => ({ value: d.name, label: d.name })).concat(hasDefault ? [] : [{ value: NEW_DECK, label: `새 덱 '${Core.DEFAULT_DECK}' 만들기`, hint: 'AI에게 물어본 표현을 모아 두는 덱' }]),
+      opts.concat(hasDefault ? [] : [{ value: NEW_DECK, label: `새 덱 '${Core.DEFAULT_DECK}' 만들기`, hint: 'AI에게 물어본 표현을 모아 두는 덱' }]),
       { note: '한 번 고르면 다음부터는 이 덱에 바로 저장해요.' });
     if (v === undefined) return undefined;
     S.deck = v === NEW_DECK ? Core.DEFAULT_DECK : v;

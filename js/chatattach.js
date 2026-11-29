@@ -690,7 +690,15 @@
     if (!decks.length) { toast('복습 탭에 덱이 없어요. 덱을 먼저 만들어 주세요'); return; }
     let pick = null, box = null;
     const listView = () => '<p class="gx-hint">복습 탭의 덱 하나를 통째로 보내요. 받은 사람은 자기 복습에 담을 수 있어요.</p>' +
-      `<div class="ui-opts gx-decks">${decks.map(({ d, cards }) => `<button type="button" class="ui-opt" data-gx-deck="${esc(d.id)}"${cards.length ? '' : ' disabled'}><span><b>${esc(d.name)}</b><small>${cards.length ? `카드 ${cards.length}장` : '카드가 없어요'}</small></span>${ic('chev', 'gx-chev')}</button>`).join('')}</div>`;
+      `<div class="ui-opts gx-decks">${deckOpts()}</div>`;
+    // 덱 폴더(js/folders.js)가 있으면 폴더별 제목 아래 짧은 이름으로
+    const deckOpts = () => {
+      const opt = ({ d, cards }, label) => `<button type="button" class="ui-opt" data-gx-deck="${esc(d.id)}"${cards.length ? '' : ' disabled'}><span><b>${esc(label)}</b><small>${cards.length ? `카드 ${cards.length}장` : '카드가 없어요'}</small></span>${ic('chev', 'gx-chev')}</button>`;
+      const Fo = window.Folders;
+      if (!Fo || !Fo.list(st).length) return decks.map((x) => opt(x, x.d.name)).join('');
+      return Fo.sections(st).map((sec) => `<p class="ui-group">${esc(sec.f ? sec.f.name : '폴더 밖')}</p>` +
+        sec.decks.map((d) => { const x = decks.find((y) => y.d.id === d.id); return opt(x, sec.f ? Fo.shortName(d.name, sec.f.name) : d.name); }).join('')).join('');
+    };
     const pickView = () => {
       const d = decks.find((x) => x.d.id === pick), pl = deckPayload(d.d.name, d.cards);
       const notes = [];

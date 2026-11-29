@@ -136,6 +136,7 @@
     }
     const prev = currentView;
     if (view !== 'review' && window.Voice) window.Voice.stop(true); // 다른 탭으로 가면 말로 복습은 조용히 끝낸다
+    if (view !== 'review' && window.Folders) window.Folders.stopSelect(); // 덱 정리도 끝낸다
     currentView = view;
     const navView = view === 'layout' ? 'account' : view; // 기능과 탭 편집은 계정·설정 안의 화면
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
@@ -196,6 +197,7 @@
     }
     if (currentView === 'review' && window.Voice && window.Voice.active()) { window.Voice.stop(); return true; } // 말로 복습 → 결과(또는 덱 화면)
     if (currentView === 'review' && openDeckId) { $('#deck-back').click(); return true; }
+    if (currentView === 'review' && window.Folders && window.Folders.back()) return true; // 덱 정리 중이면 끝내기
     if (currentView === 'board' && window.Board && window.Board.full) { window.Board.setMode('list'); return true; } // 전체 화면 화이트보드 → 목록으로
     return false;
   }
@@ -1035,15 +1037,9 @@
     $('#voice-study').hidden = name !== 'voice'; // 말로 복습 (js/voice.js)
   }
 
+  // 덱 목록: 폴더 줄 · 폴더 밖 덱 · 정리(여러 덱 골라 옮기기) · 묶기 제안 (js/folders.js)
   function renderDecks() {
-    const st = store.get();
-    const t = now();
-    $('#deck-list').innerHTML = st.decks.length ? st.decks.map((d) => {
-      const cards = deckCards(d.id);
-      const due = cards.filter((c) => SRS.isDue(c, t)).length;
-      return `<li class="deck" data-deck="${esc(d.id)}"><div><div class="deck-name">${esc(d.name)}</div><div class="muted" style="font-size:13px">카드 ${cards.length}장</div></div>
-        <span class="badge${due ? '' : ' zero'}">${due ? `복습 ${due}장` : '복습 완료'}</span></li>`;
-    }).join('') : '<li class="empty">덱이 없어요. 아래에서 첫 덱을 만들어 보세요.</li>';
+    window.Folders.render();
     renderPacks();
   }
 
@@ -1118,6 +1114,7 @@
     const t = now();
     const due = cards.filter((c) => SRS.isDue(c, t)).length;
     $('#deck-title').textContent = d.name;
+    if (window.Folders) window.Folders.detail(d); // 제목 아래 폴더 단추
     $('#deck-summary').textContent = `카드 ${cards.length}장 · 오늘 복습할 카드 ${due}장`;
     $('#deck-study').disabled = due === 0;
     $('#deck-voice').disabled = cards.length === 0; // 말로 복습: 오늘 복습할 카드가 없어도 '듣기만'은 된다
@@ -1168,6 +1165,7 @@
   // 복습 화면에서 덱 하나를 연다 (id가 없으면 덱 목록). 링크로 카드를 가져온 뒤 그 덱을 보여 줄 때 쓴다
   function openDeck(id) {
     if (currentView !== 'review') go('review');
+    if (window.Folders) window.Folders.stopSelect();
     editingCardId = null;
     openDeckId = id && store.get().decks.some((d) => d.id === id) ? id : null;
     showReviewPane(openDeckId ? 'detail' : 'home');
@@ -2243,7 +2241,7 @@
     // 지금 돌고 있는 집중 타이머가 타임테이블에 칠할 구간 (끝나면 이대로 기록된다)
     timerLive: () => (timer.mode === 'focus' && timer.running ? { from: now() - (timer.total - Math.max(0, (timer.endAt - now()) / 1000)) * 1000, to: now(), end: timer.endAt, subjectId: timer.subjectId || null, label: timer.label || null, taskId: timer.taskId || null } : null),
     // 복습 화면 (말로 복습 js/voice.js가 쓴다)
-    review: { deckId: () => openDeckId, pane: showReviewPane, detail: renderDeckDetail, cards: deckCards },
+    review: { deckId: () => openDeckId, pane: showReviewPane, detail: renderDeckDetail, cards: deckCards, list: renderDecks },
     openLog, dropCredit, setTaskDone, setTaskMark, subjectOptions, logOverlaps, recordSpan: (from, to, subjectId, memo) => recordClock({ from, to }, subjectId, memo), spanFull: (from, to) => dayFull(clockDays(from, to)), timerBusy, startFocus, syncTimerLen, stopTimer: stopTimerForStopwatch, timerRunning: () => timer.running, timerDot, renderHomeToday, version: APP_VERSION, get view() { return currentView; } };
 
   if (!restoreTimer()) setMode('focus');
