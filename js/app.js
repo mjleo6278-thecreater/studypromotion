@@ -1591,6 +1591,7 @@
      시각으로 적은 기록: { manual: true, startAt, endedAt, minutes } — 하루 경계를 넘으면 스톱워치처럼 날마다 나눠 남긴다 */
   let logReturnFocus = null;
   let logMode = 'dur';
+  let logEdit = null; // 고치는 중인 기록 { id, from, to(처음 시각), desc } (새로 적을 때는 null)
   const LOG_DESC = {
     time: '공부한 시각을 적으면 타임테이블의 그 시간에 칠해지고, 통계와 목표에도 함께 들어가요.',
     dur: '타이머 없이 공부한 시간(학원·독서실·인강 등)을 적어 두면 통계와 목표에 함께 들어가요. 시각을 모르면 이렇게 적고, 타임테이블 칸에는 안 칠해져요.',
@@ -1602,21 +1603,57 @@
     $$('[data-log-mode]').forEach((b) => { const on = b.dataset.logMode === logMode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
     $('#log-clock').hidden = logMode !== 'time';
     $('#log-dur').hidden = logMode === 'time';
-    $('#log-desc').textContent = LOG_DESC[logMode];
+    $('#log-desc').textContent = logEdit ? logEdit.desc : LOG_DESC[logMode];
     $$('#log-quick [data-min]').forEach((x) => x.classList.remove('active'));
     renderLogSum();
   }
+  // 이미 있는 기록이 어떻게 남은 것인지 (기록 창 설명에 쓴다)
+  function recordKind(s) {
+    if (s.kind === 'stopwatch') return '스톱워치로 잰';
+    if (s.lock) return '폰 잠금으로 잰';
+    if (s.manual) return '직접 적은';
+    return '집중 타이머로 잰';
+  }
+  // 시각 입력칸에 t를 적는다 (그날 끝에 딱 맞으면 24:00)
+  function putClock(hSel, mSel, t, day) {
+    const d = new Date(t);
+    $(hSel).value = t === logDayRange(day)[1] && !Stats.dayOffset() ? 24 : d.getHours();
+    $(mSel).value = pad2(d.getMinutes());
+  }
   // opts.mode: 'time'이면 시각으로 적기, opts.day: 공부 날짜(기본 오늘), opts.start: 시작 시각(ms, 타임테이블에서 누른 칸)
+  // opts.edit: 이미 있는 기록의 id → 그 기록 창 (과목·시각·메모 고치기, 지우기). 타임테이블에서 칠해진 칸을 누르면 이것으로 연다
   function openLog(opts) {
     opts = opts || {};
+    const rec = opts.edit ? store.get().sessions.find((x) => x.id === opts.edit) : null;
+    const span = rec ? Stats.sessionSpan(rec) : null;
+    if (opts.edit && !span) return false; // 지워졌거나 시각 없는 기록
     logReturnFocus = document.activeElement;
-    const sid = opts.subjectId && subjectById(opts.subjectId) ? opts.subjectId : timer.subjectId && subjectById(timer.subjectId) ? timer.subjectId : '';
+    logEdit = null;
+    const sid = rec ? (rec.subjectId && subjectById(rec.subjectId) ? rec.subjectId : '')
+      : opts.subjectId && subjectById(opts.subjectId) ? opts.subjectId : timer.subjectId && subjectById(timer.subjectId) ? timer.subjectId : '';
     $('#log-subject').innerHTML = subjectOptions(sid, true);
     ['#log-h', '#log-m', '#log-sh', '#log-sm', '#log-eh', '#log-em'].forEach((sel) => { $(sel).value = ''; });
     const tk = todayKey();
-    $('#log-date').value = opts.day && /^\d{4}-\d{2}-\d{2}$/.test(opts.day) && opts.day <= tk ? opts.day : tk;
+    const day0 = rec ? Stats.dayKey(rec.endedAt) : opts.day;
+    $('#log-date').value = day0 && /^\d{4}-\d{2}-\d{2}$/.test(day0) && day0 <= tk ? day0 : tk;
     $('#log-date').max = tk;
-    $('#log-label').value = opts.label || '';
+    $('#log-label').value = rec ? (rec.manual && rec.label === '직접 기록' ? '' : rec.label || '') : opts.label || '';
+    $('#log-title').textContent = rec ? '공부 기록' : '공부 시간 직접 기록';
+    $('#log-ok').textContent = rec ? '저장' : '기록하기';
+    $('#log-del').hidden = !rec;
+    $('#log-form .log-mode').hidden = !!rec;
+    if (rec) {
+      // 하루 경계에서 나눈 기록은 끝이 그날 끝 1ms 전이라 1ms 뒤로 밀어 본다 (23:30 ~ 24:00이 23:29로 보이지 않게)
+      const day = $('#log-date').value, edge = span[1] === logDayRange(day)[1] - 1 ? 1 : 0;
+      putClock('#log-sh', '#log-sm', span[0] + edge, day);
+      putClock('#log-eh', '#log-em', span[1] + edge, day);
+      const c = readClock();
+      logEdit = { id: rec.id, from: c.from, to: c.to, desc: `${recordKind(rec)} 기록이에요. 과목·시각·메모를 고치거나 기록을 지울 수 있어요.` };
+      setLogMode('time');
+      $('#log-dlg').hidden = false;
+      $('#log-ok').focus();
+      return true;
+    }
     if (opts.start > 0) {
       // 누른 칸부터 한 시간 (일정이 있으면 일정 끝까지. 지금이나 그날 끝을 넘지 않게)
       const day = $('#log-date').value, end = Math.min(opts.end > opts.start ? opts.end : opts.start + 3600000, Math.floor(now() / 60000) * 60000, logDayRange(day)[1]);
@@ -1632,9 +1669,11 @@
     setLogMode(opts.mode);
     $('#log-dlg').hidden = false;
     $(logMode === 'time' ? (opts.start > 0 ? '#log-eh' : '#log-sh') : '#log-h').focus();
+    return true;
   }
   function closeLog() {
     $('#log-dlg').hidden = true;
+    logEdit = null;
     try { if (logReturnFocus && logReturnFocus.focus) logReturnFocus.focus(); } catch (e) { /* 무시 */ }
   }
 
@@ -1680,10 +1719,11 @@
     el.textContent = c.err ? (($('#log-sh').value && $('#log-eh').value) ? c.err : '시작과 끝 시각을 적으면 공부한 시간을 계산해요')
       : `${clockText(c)} · ${Stats.formatMinutes(c.min)}${c.split ? ' (날짜가 바뀌는 때에 나눠서 기록해요)' : ''}`;
   }
-  // 이미 있는 기록이나 지금 재는 중인 시간과 겹치는지 (겹치는 분을 돌려줌)
-  function logOverlaps(from, to) {
+  // 이미 있는 기록이나 지금 재는 중인 시간과 겹치는지 (겹치는 분을 돌려줌). except: 고치는 중인 기록 id (자기 자신과는 겹친다고 하지 않는다)
+  function logOverlaps(from, to, except) {
     const hits = [];
     for (const x of store.get().sessions) {
+      if (except && x.id === except) continue;
       const sp = Stats.sessionSpan(x);
       if (!sp) continue;
       const o = Math.min(sp[1], to) - Math.max(sp[0], from);
@@ -1694,8 +1734,9 @@
     return hits.sort((a, b) => a.from - b.from);
   }
   // 하루 24시간이 넘게 되는지 (adds: { 'YYYY-MM-DD': 더할 분 }). 넘으면 알릴 글, 괜찮으면 ''
-  function dayFull(adds) {
-    const tk = todayKey(), sessions = store.get().sessions;
+  // except: 고치는 중인 기록 id (그 기록이 이미 차지한 몫은 빼고 센다)
+  function dayFull(adds, except) {
+    const tk = todayKey(), sessions = except ? store.get().sessions.filter((x) => x.id !== except) : store.get().sessions;
     for (const k of Object.keys(adds).sort()) {
       const room = Stats.dayRoom(sessions, k);
       if (adds[k] <= room) continue;
@@ -1798,12 +1839,15 @@
     if (day > tk) { toast('오늘 이후 날짜는 기록할 수 없어요'); $('#log-date').focus(); return; }
     const c = readClock();
     if (c.err) { toast(c.err); $(c.focus).focus(); return; }
-    if (c.to > now()) { toast('아직 오지 않은 시각이에요. 지금까지 공부한 시간만 적을 수 있어요'); $('#log-eh').focus(); return; }
-    const full = dayFull(clockDays(c.from, c.to));
+    const edit = logEdit;
+    const moved = !edit || c.from !== edit.from || c.to !== edit.to; // 고칠 때 시각을 바꿨는지
+    if (moved && c.to > now()) { toast('아직 오지 않은 시각이에요. 지금까지 공부한 시간만 적을 수 있어요'); $('#log-eh').focus(); return; }
+    // 하루 24시간까지 (고치는 기록은 자기 몫을 빼고 센다)
+    const full = moved ? dayFull(clockDays(c.from, c.to), edit && edit.id) : '';
     if (full) { toast(full); $('#log-sh').focus(); return; }
     const subjectId = $('#log-subject').value || null;
     const memo = $('#log-label').value.trim();
-    const hits = logOverlaps(c.from, c.to);
+    const hits = moved ? logOverlaps(c.from, c.to, edit && edit.id) : [];
     if (hits.length) {
       // 같은 시간에 두 가지를 공부할 수는 없으니, 겹치면 한 번 묻는다 (겹친 시간은 두 번 세어진다)
       const list = hits.slice(0, 3).map((h) => { const sub = subjectById(h.subjectId); return `${sub ? sub.name : '과목 없음'} ${clockLabel(h.from)} ~ ${h.to ? clockLabel(h.to) : '지금'}`; }).join('\n');
@@ -1813,11 +1857,63 @@
       clockBusy = false;
       if (!ok) { $('#log-sh').focus(); return; }
     }
+    if (edit) return saveEdit(edit, c, moved, subjectId, memo);
     recordClock(c, subjectId, memo);
     closeLog();
     const dayName = day === tk ? '오늘' : `${+day.slice(5, 7)}/${+day.slice(8)}`;
     toast(`${dayName} ${clockText(c)} ${Stats.formatMinutes(c.min)} 공부를 기록했어요`, currentView !== 'timetable' && window.Timetable ? { action: '타임테이블', onAction: () => window.Timetable.open(day) } : undefined);
   }
+
+  // 기록 창에서 고친 것을 저장한다. 시각을 안 바꿨으면 과목·메모만 바꾸고 잰 시각은 그대로 둔다.
+  // 시각을 바꿨으면 그 기록의 시각과 분을 고친다 (스톱워치·타이머로 잰 기록도 종류는 그대로). 하루 경계를 넘으면 recordClock처럼 나눈다
+  function saveEdit(edit, c, moved, subjectId, memo) {
+    const old = store.get().sessions.find((x) => x.id === edit.id);
+    if (!old) { closeLog(); toast('이미 지워진 기록이에요'); return; }
+    const before = JSON.parse(JSON.stringify(old));
+    const memo0 = before.manual && before.label === '직접 기록' ? '' : before.label || '';
+    const extra = [];
+    store.update((st) => {
+      const s = st.sessions.find((x) => x.id === edit.id);
+      if (!s) return;
+      s.subjectId = subjectId;
+      if (memo !== memo0) s.label = memo || (s.manual ? '직접 기록' : null);
+      if (!moved) return;
+      const parts = [];
+      for (let a = c.from; a < c.to;) {
+        const dayEnd = logDayRange(Stats.dayKey(a))[1];
+        const b = Math.min(c.to, dayEnd);
+        parts.push({ a, b, end: b === dayEnd });
+        a = b;
+      }
+      const fit = (x, p) => {
+        x.minutes = Math.round((p.b - p.a) / 60000);
+        x.endedAt = p.end ? p.b - 1 : p.b;
+        if (x.manual) x.startAt = p.a;
+        if (x.sec > 0) x.sec = x.minutes * 60;
+        return x;
+      };
+      const base = JSON.parse(JSON.stringify(s));
+      fit(s, parts[0]);
+      parts.slice(1).forEach((p) => { const x = fit(Object.assign({}, base, { id: uid() }), p); extra.push(x.id); st.sessions.push(x); });
+    });
+    closeLog();
+    toast('기록을 고쳤어요', { action: '되돌리기', onAction: () => store.update((st) => {
+      st.sessions = st.sessions.filter((x) => !extra.includes(x.id));
+      const i = st.sessions.findIndex((x) => x.id === before.id);
+      if (i >= 0) st.sessions[i] = before; else st.sessions.push(before);
+    }) });
+  }
+  // 기록 창의 ‘지우기’: 목록의 ✕처럼 바로 지우고 되돌리기를 준다
+  function deleteEdit() {
+    const edit = logEdit;
+    const s = edit && store.get().sessions.find((x) => x.id === edit.id);
+    closeLog();
+    if (!s) return;
+    const d = new Date(s.endedAt - Stats.dayOffset());
+    store.update((st) => { st.sessions = st.sessions.filter((x) => x.id !== s.id); });
+    toast(`${d.getMonth() + 1}/${d.getDate()} ${Stats.formatMinutes(s.minutes)} 기록을 지웠어요`, { action: '되돌리기', onAction: () => store.update((st) => { if (!st.sessions.some((x) => x.id === s.id)) st.sessions.push(s); }) });
+  }
+  $('#log-del').addEventListener('click', deleteEdit);
 
   /* ---------- 계정·설정 ---------- */
   function renderAccount() {
@@ -1832,13 +1928,12 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.6.4';
+  const APP_VERSION = '4.6.5';
   const APP_DATE = '2026년 11월 29일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
-  /* 업데이트 소식: 큰 버전(앞자리 4·3·2)마다 접는 칸, 칸 안에 버전 칩. index.html의 <section class="ver">마다 칩이 하나씩 생긴다.
-     한 번에 한 칸만 펼치고, 소식(#about-news)은 펼친 칸 안으로 옮겨 그 칸의 칩 바로 아래에 보인다.
-     처음엔 지금 버전이 든 칸을 펼치고 지금 버전을 보여 준다 (v4.7) */
+  /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
+     index.html의 <section class="ver">마다 칩이 하나씩 생기고, 처음엔 지금 버전이 든 큰 버전과 지금 버전을 보여 준다 (v4.7) */
   const verSecs = $$('#about-news .ver');
   const verMajor = (v) => String(v).split('.')[0];
   const verGroups = [];
@@ -1858,16 +1953,25 @@
     if (a.mo === z.mo && a.d === z.d) return md(a);
     return `${md(a)} ~ ${a.mo === z.mo ? z.d + '일' : md(z)}`;
   }
-  let verOpen = ''; // 펼친 큰 버전 ('' = 모두 접힘)
+  // 큰 버전이 된 까닭 한 줄 (없으면 횟수·기간만)
+  function verWhy(m) {
+    const li = $$('#ver-majors [data-major]').find((x) => x.dataset.major === m);
+    if (!li) return '';
+    const b = li.querySelector('b');
+    const title = b ? b.textContent.trim() : '';
+    const rest = li.textContent.replace(title, '').trim();
+    return (title ? `<b class="ver-why-t">${esc(title)}</b>` : '') + (rest ? `<span class="ver-why-d">${esc(rest)}</span>` : '');
+  }
+  let verOpen = ''; // 고른 큰 버전
   function openVerGroup(m) {
     verOpen = m;
-    $$('#ver-tabs .ver-grp').forEach((g) => {
-      const on = g.dataset.major === m;
-      g.classList.toggle('open', on);
-      g.querySelector('.ver-grp-head').setAttribute('aria-expanded', String(on));
-      g.querySelector('.ver-grp-body').hidden = !on;
-      if (on) g.querySelector('.ver-grp-body').appendChild($('#about-news'));
+    $$('#ver-tabs [data-ver-major]').forEach((b) => {
+      const on = b.dataset.verMajor === m;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
     });
+    $$('#ver-tabs .ver-grp').forEach((g) => { g.hidden = g.dataset.major !== m; });
   }
   function showVer(v) {
     if (!verSecs.some((x) => x.dataset.ver === v)) v = verSecs.length ? verSecs[0].dataset.ver : '';
@@ -1882,40 +1986,37 @@
   }
   if (verSecs.length) {
     const latest = verSecs[0].dataset.ver;
-    $('#ver-tabs').innerHTML = verGroups.map((g) => `<div class="ver-grp" data-major="${esc(g.m)}">`
-      + `<button type="button" class="ver-grp-head" id="ver-grp-h-${esc(g.m)}" aria-expanded="false" aria-controls="ver-grp-b-${esc(g.m)}"><b>버전 ${esc(g.m)}</b><span class="ver-grp-meta">업데이트 ${g.list.length}번 · ${esc(verRange(g))}</span></button>`
-      + `<div class="ver-grp-body" id="ver-grp-b-${esc(g.m)}" role="region" aria-labelledby="ver-grp-h-${esc(g.m)}" hidden>`
-      + `<div class="ver-tabs" role="tablist" aria-label="버전 ${esc(g.m)} 고르기">`
-      + g.list.map((x) => { const v = x.dataset.ver; const top = v === latest; return `<button type="button" class="chip" role="tab" data-ver-tab="${esc(v)}" aria-label="버전 ${esc(v)}${top ? ' (최신)' : ''}">${esc(v)}${top ? '<span class="ver-new">최신</span>' : ''}</button>`; }).join('')
-      + '</div></div></div>').join('');
+    $('#ver-tabs').innerHTML = `<div class="seg ver-majors" role="tablist" aria-label="큰 버전 고르기">`
+      + verGroups.map((g) => `<button type="button" class="seg-btn" role="tab" data-ver-major="${esc(g.m)}" id="ver-major-${esc(g.m)}" aria-controls="ver-grp-${esc(g.m)}">버전 ${esc(g.m)}</button>`).join('')
+      + '</div>'
+      + verGroups.map((g) => `<div class="ver-grp" data-major="${esc(g.m)}" id="ver-grp-${esc(g.m)}" role="tabpanel" aria-labelledby="ver-major-${esc(g.m)}" hidden>`
+        + `<div class="ver-why">${verWhy(g.m)}<span class="ver-why-n">업데이트 ${g.list.length}번 · ${esc(verRange(g))}</span></div>`
+        + `<div class="ver-tabs" role="tablist" aria-label="버전 ${esc(g.m)} 안에서 버전 고르기">`
+        + g.list.map((x) => { const v = x.dataset.ver; const top = v === latest; return `<button type="button" class="chip" role="tab" data-ver-tab="${esc(v)}" aria-label="버전 ${esc(v)}${top ? ' (최신)' : ''}">${esc(v)}${top ? '<span class="ver-new">최신</span>' : ''}</button>`; }).join('')
+        + '</div></div>').join('');
     verSecs.forEach((x) => {
       x.setAttribute('role', 'tabpanel');
       x.setAttribute('aria-label', `버전 ${x.dataset.ver}에서 달라진 점`);
       x.insertAdjacentHTML('afterbegin', `<p class="ver-when"><b>버전 ${esc(x.dataset.ver)}</b><span class="muted"> · ${esc(x.dataset.date)} 업데이트</span></p>`);
     });
+    // 큰 버전 탭을 누르면 그 큰 버전에서 가장 새 버전을 보여 준다
+    const pickMajor = (m) => { const g = verGroups.find((y) => y.m === m); if (g) showVer(g.list[0].dataset.ver); };
     $('#ver-tabs').addEventListener('click', (e) => {
       const b = e.target.closest('[data-ver-tab]');
       if (b) { showVer(b.dataset.verTab); return; }
-      const h = e.target.closest('.ver-grp-head');
-      if (!h) return;
-      const m = h.parentNode.dataset.major;
-      const before = h.getBoundingClientRect().top;
-      if (m === verOpen) openVerGroup(''); // 펼친 칸을 다시 누르면 접는다
-      else showVer(verGroups.find((y) => y.m === m).list[0].dataset.ver); // 다른 칸을 펼치면 그 칸에서 가장 새 버전을 보여 준다
-      // 위 칸이 접히면서 누른 제목이 위로 밀려 올라가지 않게, 누른 제목을 손가락 아래 그 자리에 둔다
-      const moved = h.getBoundingClientRect().top - before;
-      if (Math.abs(moved) > 1) window.scrollBy(0, moved);
+      const t = e.target.closest('[data-ver-major]');
+      if (t && t.dataset.verMajor !== verOpen) pickMajor(t.dataset.verMajor);
     });
     $('#ver-tabs').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const box = e.target.closest('.ver-tabs');
-      const list = box ? Array.from(box.querySelectorAll('[data-ver-tab]')) : [];
+      const box = e.target.closest('[role="tablist"]');
+      const list = box ? Array.from(box.querySelectorAll('[data-ver-tab], [data-ver-major]')) : [];
       const i = list.indexOf(document.activeElement);
       if (i < 0) return;
       const n = list[i + (e.key === 'ArrowRight' ? 1 : -1)];
       if (!n) return;
       e.preventDefault();
-      showVer(n.dataset.verTab);
+      if (n.dataset.verMajor) pickMajor(n.dataset.verMajor); else showVer(n.dataset.verTab);
       n.focus();
     });
     showVer(APP_VERSION);

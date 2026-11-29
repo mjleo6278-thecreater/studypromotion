@@ -859,11 +859,22 @@
 
       <div class="panel" id="news-panel">
         <h2>업데이트 소식</h2>
-        <p class="muted small ver-help">큰 버전을 펼치고 버전을 누르면 그때 달라진 점이 나와요.</p>
-        <!-- 큰 버전(앞자리)마다 접는 칸과 버전 칩을 js/app.js가 여기에 만든다. 펼친 칸 안으로 #about-news를 옮겨 소식을 보여 준다 -->
+        <p class="muted small ver-help">큰 버전을 고르고, 버전을 누르면 그때 달라진 점이 나와요.</p>
+        <!-- 큰 버전(앞자리)이 바뀐 까닭. 고른 큰 버전 탭 아래에 나온다. 앞자리가 새로 바뀌면 여기에 한 줄 더 넣는다 (b = 제목, 나머지 = 설명) -->
+        <ul id="ver-majors" hidden>
+          <li data-major="4"><b>그룹 스터디가 나와서 4가 됐어요</b>친구들과 그룹을 만들어 서로의 공부 시간·순위·출석표를 보고, 목표를 함께 정하고 응원해요</li>
+          <li data-major="3"><b>세컨드가 나와서 3이 됐어요</b>앱 안의 AI 도우미 세컨드에게 모르는 표현을 묻고, 말로 할 일·일정·공부 기록을 바꿔요</li>
+        </ul>
+        <!-- 큰 버전 탭(앞자리 4·3·2)과 그 큰 버전의 버전 칩을 js/app.js가 여기에 만든다 -->
         <div class="ver-groups" id="ver-tabs"></div>
-        <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날). 앞자리가 새로 바뀌면 큰 버전 칸도 저절로 하나 생긴다 -->
+        <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날). 앞자리가 새로 바뀌면 큰 버전 탭도 저절로 하나 생긴다 -->
         <div id="about-news">
+          <section class="ver" data-ver="4.6.5" data-date="2026년 11월 29일">
+            <ul class="news">
+              <li><b>타임테이블에서 기록 칸 누르기</b>: 이미 공부 기록이 칠해진 칸을 눌러도 새 기록 창이 열리던 문제를 고쳤어요. 이제 그 기록 창이 열려서 과목·시작과 끝 시각·메모를 고치거나 기록을 지울 수 있어요. 주간 표에서 기록이 있는 시각을 눌러도 같아요</li>
+              <li><b>빈 칸은 그대로</b>: 칠해지지 않은 지나간 칸은 예전처럼 그 시각부터 새 기록, 앞으로의 칸은 일정 추가예요. 지금 재는 중인 칸을 누르면 타이머로 안내해요</li>
+            </ul>
+          </section>
           <section class="ver" data-ver="4.6.4" data-date="2026년 11월 29일">
             <ul class="news">
               <li><b>하루 공부 기록은 24시간까지</b>: 직접 기록을 여러 번 넣으면 하루 공부 시간이 24시간을 넘던 문제를 고쳤어요. 이제 그날 기록과 합쳐 24시간이 넘으면 기록하지 않고, 그날 얼마나 더 적을 수 있는지 알려 줘요. 끝낸 할 일·세컨드로 넣는 기록도 같아요</li>
@@ -1346,8 +1357,9 @@
       <label class="field">날짜<input type="date" id="log-date"></label>
       <label class="field"><span>메모 <small>(선택)</small></span><input id="log-label" maxlength="40" placeholder="예: 학원 수학 수업" autocomplete="off"></label>
       <div class="ask-actions">
+        <button class="btn danger" type="button" id="log-del" hidden>지우기</button>
         <button class="btn" type="button" id="log-cancel">취소</button>
-        <button class="btn primary" type="submit">기록하기</button>
+        <button class="btn primary" type="submit" id="log-ok">기록하기</button>
       </div>
     </form>
   </div>
