@@ -276,18 +276,19 @@ const SW = 'studypromotion.stopwatch';
   const hint = (k) => page.textContent(`#ask-extra [data-lmode-hint="${k}"]`);
   const modeOn = (k) => page.getAttribute(`#ask-extra [data-lmode="${k}"]`, 'aria-checked');
   assert(/^30분 동안 잠글까요\?$/.test(await page.textContent('#ask-msg')) && (await page.textContent('#lock-mode-label')) === '스톱워치가 수학을 5분째 재고 있어요' && /화면을 꺼 둔 시간도 공부 시간으로 세요/.test(await lockNote()), '잠금 확인 창: 스톱워치가 무엇을 얼마나 재고 있는지 알림');
-  // 스톱워치가 재는 중이면 세 가지 중에 고른다 (v4.6.6): 과목 그대로 유지 / 과목 바꿔서 켜 두기 / 폰만 잠그기
-  assert((await page.$$eval('#ask-extra [data-lmode]', (els) => els.map((e) => e.querySelector('b').textContent))).join('|') === '스톱워치 과목 그대로 유지하기|스톱워치 과목 바꿔서 켜 두기|폰만 잠그기' && (await modeOn('keep')) === 'true', '세 가지가 있고 ‘과목 그대로 유지하기’가 먼저 골라져 있음');
-  assert((await page.textContent('#ask-ok')) === '잠그기' && await page.isHidden('#ask-alt') && await page.isHidden('#ask-extra .lock-subj-box'), '단추는 잠그기·취소, 과목 그대로면 과목 칩은 숨김');
-  assert((await hint('keep')) === '잠금 중에도 수학으로 이어서 재요.' && /^지금까지 잰 5분은 수학으로 기록하고, 고른 과목으로 바꿔서 이어서 재요\.$/.test(await hint('switch')) && (await hint('only')) === '스톱워치는 5분을 수학으로 기록하고 멈춰요. 잠금 시간은 수학으로 따로 기록돼요.', '세 가지가 각각 어떻게 기록되는지 알림 (' + (await hint('only')) + ')');
-  // 폰만 잠그기를 누르면 잠금 과목 칩이 나오고 재던 과목(수학)이 먼저 골라져 있다
-  await page.click('#ask-extra [data-lmode="only"]');
-  assert((await modeOn('only')) === 'true' && (await modeOn('keep')) === 'false' && await page.isVisible('#ask-extra .lock-subj-box') && (await page.textContent('#lock-subj-label')) === '잠금 과목' && (await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'true' && (await page.locator('#ask-extra [data-lsub]:visible').count()) === subs.length + 1, '폰만 잠그기: 잠금 과목을 고를 수 있고 수학이 먼저 골라져 있음');
+  // 스톱워치가 재는 중이면 두 가지 중에 고르고 과목은 과목 목록에서 따로 (v4.6.6): 켜 둔 채 잠그기 / 끄고 폰만 잠그기
+  assert((await page.$$eval('#ask-extra [data-lmode]', (els) => els.map((e) => e.querySelector('b').textContent))).join('|') === '스톱워치 켜 둔 채 잠그기|스톱워치 끄고 폰만 잠그기' && (await modeOn('keep')) === 'true', '두 가지가 있고 ‘켜 둔 채 잠그기’가 먼저 골라져 있음');
+  assert((await page.textContent('#ask-ok')) === '잠그기' && await page.isHidden('#ask-alt') && await page.isVisible('#ask-extra .lock-subj') && (await page.locator('#ask-extra [data-lsub]').count()) === subs.length + 1, '단추는 잠그기·취소, 과목 목록은 늘 보임');
+  assert((await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'true' && (await page.textContent(`#ask-extra [data-lsub="${math.id}"]`)) === '수학그대로' && (await page.locator('#ask-extra .lock-subj-tag').count()) === 1, '지금 재는 수학에 ‘그대로’ 표시가 붙어 먼저 골라져 있음');
+  assert((await hint('keep')) === '잠금 중에도 수학으로 이어서 재고, 잠금이 끝나도 계속 재요.' && (await hint('only')) === '스톱워치는 지금까지 잰 5분을 수학으로 기록하고 꺼져요. 잠금 시간은 수학으로 따로 기록돼요.', '두 가지가 각각 어떻게 되는지 알림 (' + (await hint('only')) + ')');
+  // 영어를 누르면 두 설명이 바로 바뀐다
   await page.click(`#ask-extra [data-lsub="${eng.id}"]`);
-  assert(/잠금 시간은 영어로 따로 기록돼요/.test(await hint('only')), '고른 과목이 안내에 바로 반영');
-  // 다시 ‘과목 그대로’를 고르면 칩에서 고른 영어는 쓰지 않고 수학 그대로
+  assert((await hint('keep')) === '지금까지 잰 5분은 수학으로 기록하고 영어로 바꿔서 재고, 잠금이 끝나도 계속 재요.' && /잠금 시간은 영어로 따로 기록돼요/.test(await hint('only')), '고른 과목이 두 설명에 바로 반영 (' + (await hint('keep')) + ')');
+  await page.click('#ask-extra [data-lmode="only"]');
+  assert((await modeOn('only')) === 'true' && (await modeOn('keep')) === 'false', '끄고 폰만 잠그기를 누르면 그것이 골라짐');
+  // 다시 켜 둔 채·수학 그대로로 돌아와서 잠근다
   await page.click('#ask-extra [data-lmode="keep"]');
-  assert(await page.isHidden('#ask-extra .lock-subj-box'), '과목 그대로로 돌아오면 칩이 다시 숨음');
+  await page.click(`#ask-extra [data-lsub="${math.id}"]`);
   await page.click('#ask-ok');
   await page.waitForTimeout(150);
   const swA = await swState();
@@ -330,11 +331,9 @@ const SW = 'studypromotion.stopwatch';
   await page.tap('[data-ttab="focus"]');
   await page.click('[data-lock="30"]'); // 새로고침해서 잠글 시간이 처음(1시간)으로 돌아가 있다
   await page.click('#lock-start');
-  await page.click('#ask-extra [data-lmode="switch"]');
-  assert((await page.textContent('#lock-subj-label')) === '바꿀 과목' && await page.isHidden(`#ask-extra [data-lsub="${math.id}"]`) && (await page.getAttribute(`#ask-extra [data-lsub="${kor.id}"]`, 'aria-checked')) === 'true', '바꿔서 켜 두기: 지금 재는 수학은 칩에서 빠지고 다른 과목이 먼저 골라짐');
   await page.click(`#ask-extra [data-lsub="${eng.id}"]`);
-  assert((await page.getAttribute(`#ask-extra [data-lsub="${eng.id}"]`, 'aria-checked')) === 'true' && (await page.getAttribute(`#ask-extra [data-lsub="${kor.id}"]`, 'aria-checked')) === 'false', '확인 창에서 영어를 누르면 영어가 골라짐');
-  assert((await hint('switch')) === '지금까지 잰 8분은 수학으로 기록하고, 영어로 바꿔서 이어서 재요.', '과목을 바꾸면 어떻게 되는지 알림 (' + (await hint('switch')) + ')');
+  assert((await page.getAttribute(`#ask-extra [data-lsub="${eng.id}"]`, 'aria-checked')) === 'true' && (await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'false' && (await modeOn('keep')) === 'true', '확인 창에서 영어를 누르면 영어가 골라짐 (켜 둔 채 잠그기 그대로)');
+  assert((await hint('keep')) === '지금까지 잰 8분은 수학으로 기록하고 영어로 바꿔서 재고, 잠금이 끝나도 계속 재요.', '과목을 바꾸면 어떻게 되는지 알림 (' + (await hint('keep')) + ')');
   await page.click('#ask-ok');
   await page.waitForTimeout(150);
   const swD = await swState();
@@ -380,7 +379,7 @@ const SW = 'studypromotion.stopwatch';
   // 스톱워치가 안 켜져 있으면 예전처럼 ‘잠그기’ 하나
   await page.click('[data-lock="30"]');
   await page.click('#lock-start');
-  assert((await page.textContent('#ask-ok')) === '잠그기' && await page.isHidden('#ask-alt') && (await page.locator('#ask-extra [data-lmode]').count()) === 0 && await page.isVisible('#ask-extra .lock-subj') && (await page.textContent('#lock-subj-label')) === '과목', '스톱워치가 꺼져 있으면 세 가지 없이 과목 칩과 잠그기 단추');
+  assert((await page.textContent('#ask-ok')) === '잠그기' && await page.isHidden('#ask-alt') && (await page.locator('#ask-extra [data-lmode]').count()) === 0 && await page.isVisible('#ask-extra .lock-subj') && (await page.locator('#ask-extra .lock-subj-tag').count()) === 0, '스톱워치가 꺼져 있으면 두 가지 없이 과목 칩과 잠그기 단추');
   await page.click('#ask-cancel');
   // 다음 테스트를 위해 과목 칸을 처음처럼
   await page.evaluate(() => { const el = document.querySelector('#timer-subject'); el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); });

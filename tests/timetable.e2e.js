@@ -309,7 +309,7 @@ const SW = 'studypromotion.stopwatch';
   assert(/버전 4\.6\.6/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '4.6.6' && /버전 4\.6\.6 · 2026년 11월 29일 업데이트/.test(sh[0].when) && /스톱워치를 켜 둔 채 잠글지 고르기/.test(await page.textContent('#about-news .ver:not([hidden])')) && /스톱워치 과목 그대로 유지하기/.test(await page.textContent('#about-news .ver:not([hidden])')) && /폰만 잠그기/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.6.6 소식: 스톱워치를 켜 둔 채 잠글지 고르기 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '4.6.6' && /버전 4\.6\.6 · 2026년 11월 29일 업데이트/.test(sh[0].when) && /스톱워치를 켜 둔 채 잠글지 고르기/.test(await page.textContent('#about-news .ver:not([hidden])')) && /스톱워치 끄고 폰만 잠그기/.test(await page.textContent('#about-news .ver:not([hidden])')) && /‘그대로’ 표시/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.6.6 소식: 스톱워치를 켜 둔 채 잠글지 고르기 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-tab="4.6.5"]');
   sh = await shown();
   assert(sh.length === 1 && sh[0].v === '4.6.5' && /버전 4\.6\.5 · 2026년 11월 29일 업데이트/.test(sh[0].when) && /타임테이블에서 기록 칸 누르기/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.6.5 소식: 타임테이블 기록 칸 누르기 ' + sh[0].when);

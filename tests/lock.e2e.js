@@ -110,10 +110,10 @@ const server = http.createServer((req, res) => {
     await lp.locator('#ask-ok').scrollIntoViewIfNeeded();
     assert(askFit && await lp.isVisible('#ask-ok'), `가로 ${w}x${h}에서 과목이 많아도 확인 창이 화면 안 (창 안에서 스크롤)`);
     if (w >= 640) {
-      // 폭이 넉넉하면 왼쪽에 세 가지, 오른쪽에 과목·단추: 폰만 잠그기로 과목 칩 8개가 나와도 스크롤 없이 한 화면 (v4.6.6)
+      // 폭이 넉넉하면 왼쪽에 두 가지, 오른쪽에 과목·단추: 과목 칩 12개가 있어도 스크롤 없이 한 화면 (v4.6.6)
       await lp.tap('#ask-extra [data-lmode="only"]');
       const noScroll = await lp.evaluate(() => { const b = document.querySelector('#ask .ask-box'); const r = b.getBoundingClientRect(), k = document.querySelector('#ask-ok').getBoundingClientRect(); return b.scrollHeight <= b.clientHeight + 1 && r.top >= 0 && r.bottom <= innerHeight && k.bottom <= r.bottom; });
-      assert(noScroll, `가로 ${w}x${h}: 세 가지와 과목 칩 9개, 잠그기 단추가 스크롤 없이 한 화면`);
+      assert(noScroll, `가로 ${w}x${h}: 두 가지와 과목 칩 12개, 잠그기 단추가 스크롤 없이 한 화면`);
       await lp.tap('#ask-extra [data-lmode="keep"]');
     }
     await lp.tap('#ask-ok');
