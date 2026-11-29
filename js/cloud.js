@@ -19,13 +19,18 @@
   const MAX_BYTES = 900000; // Firestore 문서 한도(1MB)보다 조금 작게
 
   // 동기화 방향 (순수 함수, 테스트 대상)
-  //  meta: { remoteAt, dirty }  remote: { updatedAt } | null  localEmpty: 이 기기에 기록이 없음
-  function decide(meta, remote, localEmpty) {
+  //  meta: { remoteAt, dirty }  remote: { updatedAt, device } | null  localEmpty: 이 기기에 기록이 없음  device: 이 기기 id
+  // 계정 기록을 마지막으로 올린 게 이 기기면 다른 기기의 변경이 아니다 (4.6.7).
+  //  아이폰에서 바꾼 직후 화면을 끄면 올리는 도중에 앱이 멈춰서, 계정에는 들어갔는데 그 시각(remoteAt)을 못 적는다.
+  //  앱이 그대로 꺼졌다 다시 열리면 전에는 자기 기록을 남의 것으로 보고 '어느 쪽 기록을 쓸까요?'를 물었고,
+  //  '계정 기록 불러오기'를 고르면 그사이 남은 기록(앱이 꺼진 동안 끝난 집중 타이머 등)이 지워졌다.
+  function decide(meta, remote, localEmpty, device) {
     meta = meta || {};
     if (!remote) return 'upload';
     if (localEmpty) return 'download';
     if (!meta.remoteAt) return 'ask'; // 이 기기에서 처음 로그인했는데 계정에 기록이 있음
-    const remoteChanged = remote.updatedAt !== meta.remoteAt;
+    const mine = !!device && remote.device === device;
+    const remoteChanged = remote.updatedAt !== meta.remoteAt && !mine;
     if (remoteChanged && meta.dirty) return 'ask';
     if (remoteChanged) return 'download';
     if (meta.dirty) return 'upload';
@@ -189,7 +194,14 @@
     try {
       const snap = await docRef.get();
       const remote = snap.exists ? snap.data() : null;
-      let action = decide(meta, remote, localEmpty());
+      let action = decide(meta, remote, localEmpty(), device);
+      // 이 기기가 올렸는데 시각을 못 적은 기록: 시각을 맞추고, 덮어쓰기 전에 계정에 있던 것을 자동 백업에 한 벌 남긴다
+      // (이 기기 기록이 저장되지 못하고 계정에만 들어간 드문 경우에도 되찾을 수 있게)
+      if (remote && remote.device === device && remote.updatedAt !== meta.remoteAt && (action === 'upload' || action === 'none')) {
+        if (action === 'upload' && App.backup && remote.data) { try { await App.backup.add(remote.data, 'cloud-remote'); } catch (e) { /* 백업 실패해도 계속 */ } }
+        meta.remoteAt = remote.updatedAt;
+        saveMeta();
+      }
       if (action === 'ask') {
         const when = new Date(remote.updatedAt).toLocaleString('ko-KR');
         const useRemote = await ask(`이 계정에 저장된 기록이 있어요 (${when}).\n어느 쪽 기록을 쓸까요?\n\n고르지 않은 쪽은 이 기기의 자동 백업에 남겨 둬요.`, { ok: '계정 기록 불러오기', cancel: '이 기기 기록 올리기', mustChoose: true });

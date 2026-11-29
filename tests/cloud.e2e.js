@@ -7,6 +7,7 @@ const root = path.resolve(__dirname, '..');
 const types = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 const docs = {}; // 가짜 Firestore 저장소 (두 기기가 공유)
 const users = {}; // email → { uid, pass }
+let hold = false; // true면 저장 요청은 받아 두고 답을 보내지 않는다 (아이폰이 올리는 도중에 앱을 멈춘 것처럼)
 const server = http.createServer((req, res) => {
   const u = new URL(req.url, 'http://x');
   if (u.pathname.startsWith('/__fake/')) {
@@ -17,7 +18,7 @@ const server = http.createServer((req, res) => {
       if (u.pathname === '/__fake/signup') { if (users[q.email]) return send(400, { code: 'auth/email-already-in-use' }); users[q.email] = { uid: 'u' + Object.keys(users).length, pass: q.pass }; return send(200, { uid: users[q.email].uid, email: q.email }); }
       if (u.pathname === '/__fake/login') { const x = users[q.email]; if (!x || x.pass !== q.pass) return send(400, { code: 'auth/invalid-credential' }); return send(200, { uid: x.uid, email: q.email }); }
       if (u.pathname === '/__fake/get') return send(200, { doc: docs[q.id] || null });
-      if (u.pathname === '/__fake/set') { docs[q.id] = q.data; return send(200, {}); }
+      if (u.pathname === '/__fake/set') { docs[q.id] = q.data; if (hold) return; return send(200, {}); }
       send(404, {});
     });
     return;
@@ -137,6 +138,43 @@ const FAKE = `
   await d.click('#ask-ok');
   await d.waitForFunction(() => App.store.get().tasks.some((t) => t.title === '수학 1단원'));
   assert(!(await d.evaluate(() => App.store.get().tasks.some((t) => t.id === 'local1'))), '계정 기록 불러오기를 고르면 계정 기록으로 바뀜');
+
+  // 4.6.7 (안준형 님 신고, 아이폰 설치 앱): 바꾼 직후 화면을 끄면 계정에 올리는 도중에 앱이 멈추고, 아이폰이 앱을 꺼 버린다.
+  // 다시 열면 앱이 꺼진 동안 끝난 집중 타이머가 조용히 기록되는데, 전에는 자기가 올린 계정 기록을 다른 기기 것으로 보고
+  // '어느 쪽 기록을 쓸까요?'를 물었고 '계정 기록 불러오기'를 고르면 그 타이머 기록이 지워졌다
+  {
+    const ictx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    await ictx.route('https://www.gstatic.com/firebasejs/**', (r) => r.fulfill({ contentType: 'text/javascript', body: r.request().url().includes('app-compat') ? FAKE : '' }));
+    let ip = await ictx.newPage(); ip.on('pageerror', (e) => errors.push(e.message));
+    await ip.goto(base + '#account');
+    await ip.evaluate(() => App.store.update((s) => s.tasks.push({ id: 'jh1', title: '국어 문학', done: false })));
+    await ip.fill('#acc-email', 'phone@test.com'); await ip.fill('#acc-pass', 'secret12');
+    await ip.click('#acc-form [data-mode="signup"]');
+    await ip.waitForFunction(() => Cloud.meta.remoteAt && !Cloud.meta.dirty);
+    const uid = await ip.evaluate(() => Cloud.meta.uid);
+    // 집중 시간을 1분으로 고르고(기록이 바뀜) 바로 시작 → 곧바로 화면 끔
+    await ip.goto(base + '#timer');
+    await ip.waitForFunction(() => window.App && window.Cloud && Cloud.user);
+    await ip.tap('#len-chips [data-len-edit]'); await ip.fill('#len-input', '1'); await ip.tap('#len-chips button[type=submit]');
+    await ip.tap('#timer-start');
+    hold = true;
+    await ip.evaluate(() => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' }); document.dispatchEvent(new Event('visibilitychange')); });
+    await ip.waitForTimeout(600);
+    const stale = await ip.evaluate(() => JSON.parse(localStorage.getItem('studypromotion.cloud')));
+    assert(docs[uid].updatedAt !== stale.remoteAt && stale.dirty && JSON.parse(docs[uid].data).settings.focusMin === 1, '화면을 끄는 순간 올린 기록은 계정에 들어갔지만, 앱은 답을 못 받아 시각을 못 적음');
+    await ip.close(); // 아이폰이 앱을 꺼 버림
+    hold = false;
+    // 1분 넘게 지나 다시 엶
+    await ictx.addInitScript(() => { try { const t = JSON.parse(localStorage.getItem('studypromotion.timer')); if (t && t.running) { t.endAt = Date.now() - 60000; localStorage.setItem('studypromotion.timer', JSON.stringify(t)); } } catch (e) { /* 무시 */ } });
+    ip = await ictx.newPage(); ip.on('pageerror', (e) => errors.push(e.message));
+    await ip.goto(base);
+    await ip.waitForFunction(() => window.Cloud && Cloud.meta.remoteAt && !Cloud.syncing && !Cloud.meta.dirty, null, { timeout: 8000 });
+    await ip.waitForTimeout(400);
+    const after = await ip.evaluate(() => ({ ask: !document.querySelector('#ask').hidden, focus: App.store.get().sessions.filter((x) => /^focus-/.test(x.id)).map((x) => x.minutes) }));
+    assert(!after.ask && after.focus.join() === '1', "다시 열면 '어느 쪽 기록을 쓸까요?'를 묻지 않고, 앱이 꺼진 동안 끝난 집중 1분이 남음");
+    assert(JSON.parse(docs[uid].data).sessions.some((x) => /^focus-/.test(x.id) && x.minutes === 1), '그 기록이 계정에도 올라감');
+    await ictx.close();
+  }
 
   assert(errors.length === 0, '페이지 오류 없음 ' + errors.join(' | '));
   await browser.close(); server.close();
