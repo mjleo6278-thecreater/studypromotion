@@ -85,6 +85,7 @@
     <symbol id="i-carry" viewBox="0 0 24 24"><path d="M15.6 5.2l4 4-4 4"/><path d="M19.2 9.2H9.6a5 5 0 0 0 0 10h4.6"/></symbol>
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M4.6 12h12.6"/><path d="m12.6 6.8 5.2 5.2-5.2 5.2"/></symbol>
     <symbol id="i-chev" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.6 7.4a2 2 0 0 1 2-2h3.9a1.6 1.6 0 0 1 1.2.5l1.4 1.6h6.3a2 2 0 0 1 2 2v8.2a2 2 0 0 1-2 2H5.6a2 2 0 0 1-2-2z"/></symbol>
     <symbol id="i-group" viewBox="0 0 24 24"><circle cx="9.2" cy="8.6" r="3.5"/><path d="M2.8 19.6c.9-3.6 3.4-5.6 6.4-5.6s5.5 2 6.4 5.6"/><path d="M15.2 5.3a3.4 3.4 0 0 1 0 6.6"/><path d="M17.4 14.4c2 .6 3.3 2.3 3.9 5.2"/></symbol>
     <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.4 11.6a8 8 0 0 1-11.5 7.2l-4.9 1.3 1.3-4.4a8 8 0 1 1 15.1-4.1z"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M12 19.2V5.4"/><path d="m5.8 11.6 6.2-6.2 6.2 6.2"/></symbol>
@@ -379,8 +380,13 @@
       <h1>플래시카드 복습</h1>
       <div id="deck-home">
         <div class="panel">
-          <div class="panel-head"><h2>덱</h2></div>
+          <!-- 덱 폴더 (js/folders.js): 폴더 줄을 누르면 펼친다 · 정리(여러 덱 골라 옮기기) · 비슷한 덱 묶기 제안 -->
+          <div class="panel-head"><h2 id="deck-head-title">덱</h2>
+            <div class="fd-head-btns"><button class="btn sm" id="deck-sort" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg>정리</button><button class="btn sm" id="deck-newfolder" type="button"><svg class="ic" aria-hidden="true"><use href="#i-plus"/></svg>폴더</button><button class="btn primary sm" id="deck-sort-done" type="button" hidden>끝내기</button></div></div>
+          <p class="muted small fd-sel-hint" id="fd-sel-hint" hidden></p>
+          <div class="fd-suggest" id="fd-suggest" hidden></div>
           <ul class="deck-list" id="deck-list"></ul>
+          <div class="fd-bar" id="fd-bar" hidden><b></b><button class="btn sm" type="button" data-fd-move><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>폴더로 옮기기</span></button></div>
           <form class="inline-form" id="deck-form">
             <input id="d-name" placeholder="새 덱 이름 예: 영단어 Day 1" required maxlength="40">
             <button class="btn" type="submit">덱 만들기</button>
@@ -398,6 +404,7 @@
         <div class="panel">
           <div class="panel-head"><h2 id="deck-title"></h2>
             <div class="deck-actions"><button class="btn primary" id="deck-study"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>복습 시작</button><button class="btn" id="deck-poster" type="button" hidden><svg class="ic" aria-hidden="true"><use href="#i-image"/></svg>한눈에 보기</button><button class="btn" id="deck-voice" type="button" data-feature="voice"><svg class="ic" aria-hidden="true"><use href="#i-mic"/></svg>말로 복습</button><button class="btn danger" id="deck-delete">덱 삭제</button></div></div>
+          <button class="fd-pick" id="deck-folder" type="button"><svg class="ic" aria-hidden="true"><use href="#i-folder"/></svg><span>폴더에 넣기</span><svg class="ic fd-dn" aria-hidden="true"><use href="#i-chev"/></svg></button>
           <p class="muted" id="deck-summary"></p>
           <form class="form-grid two" id="card-form">
             <input id="c-front" placeholder="앞면 (질문)" required>
@@ -417,6 +424,7 @@
       <div id="study" hidden>
         <button class="btn link" id="study-back">← 그만하기</button>
         <div class="study-meta muted" id="study-meta"></div>
+        <div class="study-deck" id="study-deck" hidden><svg class="ic" aria-hidden="true"><use href="#i-review"/></svg><span></span></div>
         <div class="flash" id="flash" tabindex="0">
           <div class="flash-front" id="flash-front"></div>
           <div class="flash-back" id="flash-back" hidden></div>
@@ -774,6 +782,7 @@
         <details>
           <summary><svg class="sum-ico" aria-hidden="true"><use href="#i-review"/></svg>복습 (플래시카드)</summary>
           <p>덱을 만들고 앞면(질문)과 뒷면(정답)을 적어요. 복습할 때 ‘다시·어려움·보통·쉬움’으로 답하면, 잊어버릴 때쯤 다시 보여 주는 <b>간격 반복</b>으로 오래 기억하게 도와줘요. ‘apple - 사과’처럼 여러 장을 한 번에 넣을 수도 있어요. 잘못 적은 카드는 옆의 ✎로 고쳐요.</p>
+          <p><b>덱 폴더</b>: 덱이 많으면 폴더로 묶어요. <b>＋ 폴더</b>로 폴더를 만들고 넣을 덱을 고르거나, 덱 화면 제목 아래 폴더 단추로 옮겨요. <b>정리</b>를 누르면 여러 덱을 골라 한 번에 옮기고, 폴더 이름을 누르면 그 폴더 덱을 모두 골라요. 폴더 줄을 누르면 펼쳐지고, 펼친 폴더 끝의 <b>새 덱</b>·⋯(이름 바꾸기·맨 위로·폴더 지우기)를 써요. 폴더를 지워도 덱과 카드는 폴더 밖으로 나와요. 이름 앞부분이 같은 덱이 3개 이상이면 한 번에 묶자고 물어봐요. 펼친 폴더 맨 위 <b>폴더째 복습</b>을 누르면 그 폴더 덱들의 오늘 카드를 한 번에 복습해요.</p>
           <p><b>말로 복습</b>: 덱 화면의 <b>말로 복습</b>을 누르고 말할 쪽(뜻 말하기·단어 말하기)과 카드 언어를 고르면, 카드를 소리 내어 읽어 주고 내가 말한 답을 채점해서 다음 카드로 넘어가요. 시작한 뒤에는 화면을 누르지 않아도 되고, 화면도 꺼지지 않아요. ‘몰라’·‘다시’·‘맞았어’(잘못 알아들었을 때)·‘그만’이라고 말로 할 수도 있어요. 틀렸다고 나오면 바로 ‘맞았어’를 들어요. 놓쳤으면 다음 카드에서 말해도 돼요. 카드 글과 다르게 말해도 같은 뜻이면 맞아요(로그인하면 AI가 같은 뜻인지 봐 주고, 시작 창에서 끌 수 있어요). 맞히면 ‘보통’, 다시 듣고 맞히면 ‘어려움’, 틀리면 ‘다시’로 간격 반복에 들어가요. 음성 인식은 안드로이드 크롬에서 잘 되고 인터넷이 있어야 해요. 말소리는 폰의 음성 인식이 글자로 바꾸고, 앱은 녹음을 남기지 않아요. 음성 인식이 안 되는 브라우저에서는 <b>듣기만</b>으로 단어와 뜻을 읽어 줘요(채점은 안 해요).</p>
           <p><b>만들어 둔 공식 덱</b>: 복습 탭 아래 <b>만들어 둔 공식 덱</b>에서 <b>받기</b>를 누르면 그림이 있는 카드 덱이 들어와요(지금은 함수 넓이 공식 10장). 앞면 그래프에 칠한 넓이를 보고 공식을 떠올린 뒤 눌러서 확인하고 채점해요. <b>한눈에 보기</b>는 공식 전체를 한 장으로 보여 줘요. 그림 카드는 말로 복습에서는 빠지고, 카드 글자를 고치면 고친 글자가 그대로 보여요. 카드를 지운 뒤 다시 받기를 누르면 지운 카드만 다시 들어와요.</p>
           <p><b>사진으로 카드 만들기</b>: 단어장 사진을 Claude 같은 AI에게 보내고 스터디 프로모션 카드 링크로 만들어 달라고 하세요. 받은 링크를 누르면 앱이 열리면서 넣을 카드와 덱을 보여 주고, 확인하면 들어가요. 같은 덱에 이미 있는 카드는 빼고 넣어요.</p>
@@ -863,9 +872,18 @@
         <div class="ver-tabs" id="ver-tabs" role="tablist" aria-label="버전 고르기"></div>
         <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날) -->
         <div id="about-news">
-          <section class="ver" data-ver="4.6.7" data-date="2026년 11월 30일">
+          <section class="ver" data-ver="4.7.1" data-date="2026년 11월 30일">
             <ul class="news">
               <li><b>아이폰에서 사라지던 공부 기록 고침</b>: 로그인한 아이폰 앱에서 무언가 바꾸고 곧바로 화면을 끄면, 앱이 다시 열릴 때 자기가 올린 기록을 다른 기기의 기록으로 착각해 ‘어느 쪽 기록을 쓸까요?’를 묻고, 계정 기록을 고르면 그사이 끝난 집중 타이머 기록이 지워졌어요. 이제 이 기기가 올린 기록은 묻지 않고 그대로 이어 가요</li>
+            </ul>
+          </section>
+          <section class="ver" data-ver="4.7" data-date="2026년 11월 30일">
+            <ul class="news">
+              <li><b>덱 폴더</b>: 덱이 많아지면 폴더로 묶어요. 복습 탭에서 폴더 줄을 누르면 그 자리에서 펼쳐지고, 폴더마다 덱 수와 오늘 복습할 카드 수가 보여요. 펼쳐 둔 폴더는 다음에 열어도 펼쳐져 있어요</li>
+              <li><b>한 번에 묶기</b>: 이름 앞부분이 같은 덱이 3개 이상이면 폴더로 묶자고 물어봐요. 폴더 이름은 고칠 수 있고, 폴더 안에서는 덱 이름 앞부분을 빼고 짧게 보여요</li>
+              <li><b>폴더째 복습</b>: 펼친 폴더 맨 위 ‘폴더째 복습’을 누르면 폴더 안 모든 덱의 오늘 카드를 한 번에 복습해요. 카드 위에 어느 덱 카드인지 보이고, 끝나면 덱 목록으로 돌아와요</li>
+              <li><b>넣고 빼기</b>: 덱 화면 제목 아래 폴더 단추로 옮기거나, ‘정리’를 눌러 여러 덱을 골라 한 번에 옮겨요. ‘＋ 폴더’로 새 폴더를 만들면 바로 넣을 덱을 고를 수 있어요. 폴더를 지워도 덱과 카드는 남아요</li>
+              <li><b>링크로 받을 때도 폴더에</b>: 카드 링크에 폴더 이름이 있으면 그 폴더에 넣고, 없으면 덱 이름이 비슷한 폴더를 골라 둬요. 그룹 채팅에서 단어장을 보낼 때와 세컨드가 덱을 고를 때도 폴더별로 보여요</li>
             </ul>
           </section>
           <section class="ver" data-ver="4.6.6" data-date="2026년 11월 30일">
@@ -1475,6 +1493,7 @@
   <script src="js/plan.js"></script>
   <script src="js/share.js"></script>
   <script src="js/ui.js"></script>
+  <script src="js/folders.js"></script>
   <script src="js/cardlink.js"></script>
   <script src="js/formulas.js"></script>
   <script src="js/app.js"></script>
