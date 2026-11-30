@@ -9,6 +9,7 @@
  *   묶지 않은 이름은 settings.folderSkip에 남겨 다시 묻지 않는다 (계정에 같이 저장)
  * - 정리: 덱을 여러 개 골라 한 번에 옮긴다
  * - 링크로 카드 가져오기(js/cardlink.js)의 folder= 와 확인 창의 '넣을 폴더'
+ * - 폴더째 복습: 펼친 폴더 맨 위 단추로 폴더 안 모든 덱의 오늘 카드를 한 번에 (복습 화면은 js/app.js)
  */
 (function (root) {
   const LIMIT = { name: 30 };
@@ -82,6 +83,19 @@
     return out;
   }
 
+  // 폴더째 복습할 카드 id (폴더 안 모든 덱의 오늘 카드)
+  //  order 'mix' = 모두 섞기, 'deck' = 목록의 덱 순서대로 (덱 안에서만 섞기). rand는 시험에서 바꿔 끼운다
+  function studyQueue(st, fid, t, isDue, order, rand) {
+    const r = rand || Math.random;
+    const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+    const g = group(st).folders.find((x) => x.f.id === fid);
+    if (!g) return [];
+    const cards = (st && st.cards) || [];
+    const per = g.decks.map((d) => cards.filter((c) => c.deckId === d.id && isDue(c, t)).map((c) => c.id));
+    if (order === 'deck') return [].concat(...per.map(shuffle));
+    return shuffle([].concat(...per));
+  }
+
   // 덱마다 카드 수·오늘 복습할 수
   function deckStats(st, t, isDue) {
     const m = new Map();
@@ -130,7 +144,8 @@
       h += `<li class="fd-folder${open ? ' open' : ''}" data-folder="${esc(f.id)}" role="button" tabindex="0" aria-expanded="${open}">${ic('folder', 'fd-ic')}` +
         `<div class="fd-info"><div class="fd-name">${esc(f.name)}</div><small>덱 ${ds.length}개${ds.length ? ` · 카드 ${n}장` : ''}</small></div>${ds.length ? badge(due) : ''}${ic('chev', 'fd-chev')}</li>`;
       if (open) {
-        h += `<li class="fd-wrap"><ul class="fd-in">${ds.map((d) => deckRow(d, f)).join('') || '<li class="empty fd-empty">아직 덱이 없어요. ‘정리’에서 덱을 골라 넣거나 새 덱을 만드세요.</li>'}` +
+        const studyBtn = ds.length ? `<li class="fd-study"><button class="btn primary sm" type="button" data-fd-study="${esc(f.id)}"${due ? '' : ' disabled'}>${ic('play')}${due ? `폴더째 복습 ${due}장` : '폴더째 복습 (오늘 카드 없음)'}</button></li>` : '';
+        h += `<li class="fd-wrap"><ul class="fd-in">${studyBtn}${ds.map((d) => deckRow(d, f)).join('') || '<li class="empty fd-empty">아직 덱이 없어요. ‘정리’에서 덱을 골라 넣거나 새 덱을 만드세요.</li>'}` +
           `<li class="fd-tools"><button class="btn sm" type="button" data-fd-new="${esc(f.id)}">${ic('plus')}새 덱</button>` +
           `<button class="icon-btn fd-more" type="button" data-fd-menu="${esc(f.id)}" aria-label="${esc(f.name)} 폴더 메뉴" title="폴더 메뉴">${ic('more')}</button></li></ul></li>`;
       }
@@ -140,7 +155,7 @@
     return h;
   }
 
-  const api = { LIMIT, MIN_GROUP, clean, list, byId, byName, folderOf, shortName, group, suggest, guess, sections, listHTML };
+  const api = { LIMIT, MIN_GROUP, clean, list, byId, byName, folderOf, shortName, group, suggest, guess, sections, studyQueue, listHTML };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.Folders = api;
 
@@ -450,6 +465,8 @@
       const t = e.target;
       const fo = t.closest('[data-folder]');
       if (fo) { const id = fo.dataset.folder; if (open.has(id)) open.delete(id); else open.add(id); saveOpen(); relist(); return; }
+      const fs = t.closest('[data-fd-study]');
+      if (fs) { if (!fs.disabled) A().review.studyFolder(fs.dataset.fdStudy); return; }
       const nw = t.closest('[data-fd-new]');
       if (nw) { newDeckIn(nw.dataset.fdNew); return; }
       const mn = t.closest('[data-fd-menu]');

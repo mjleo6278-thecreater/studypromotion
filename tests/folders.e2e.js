@@ -218,6 +218,54 @@ function seed() {
   s = await st(page);
   assert(s.folders[0] && s.folders[0].id === mathId && s.decks.find((d) => d.id === 'd13').folderId === mathId, '되돌리기: 같은 자리에 폴더와 덱이 돌아옴');
 
+  console.log('6-1) 폴더째 복습: 폴더 안 모든 덱의 오늘 카드를 한 번에');
+  const dueIn = (fid) => page.evaluate((id) => { const s = App.store.get(), t = Date.now(), ids = new Set(s.decks.filter((d) => d.folderId === id).map((d) => d.id)); return s.cards.filter((c) => ids.has(c.deckId) && c.due <= t).length; }, fid);
+  const otherDue = await dueIn(folderId(s, '심화영어작문II'));
+  if (!(await page.isVisible(`[data-folder="${spId}"][aria-expanded="true"]`))) await tap(page, `[data-folder="${spId}"]`);
+  const spDue = await dueIn(spId);
+  const goBtn = `[data-fd-study="${spId}"]`;
+  assert(spDue > 3 && await page.textContent(goBtn) === `폴더째 복습 ${spDue}장`, `펼친 폴더에 ‘폴더째 복습 ${spDue}장’`);
+  assert(await page.$eval(goBtn, (b) => b.closest('.fd-in').firstElementChild === b.closest('li')), '단추는 펼친 폴더 맨 위 (덱이 많아도 안 내려도 됨)');
+  await shot(page, 'fd8-folder-study-btn');
+  const logBefore = (await st(page)).reviewLog.length;
+  await tap(page, goBtn);
+  assert(await page.isVisible('#study') && await page.isHidden('#deck-home'), '누르면 복습 화면');
+  assert(await page.textContent('#study-meta') === `‘스페인어 표현’ 폴더 · 남은 카드 ${spDue}장 · 복습 0회`, '위에 폴더 이름 · 남은 카드: ' + await page.textContent('#study-meta'));
+  const tags = new Set();
+  const gradeOne = async (g) => {
+    tags.add(await page.textContent('#study-deck span'));
+    await tap(page, '#flash');
+    await tap(page, `#grades [data-grade="${g}"]`);
+  };
+  assert(await page.isVisible('#study-deck'), '카드 위에 어느 덱 카드인지 보임');
+  await shot(page, 'fd9-folder-study');
+  for (let i = 0; i < 3; i++) await gradeOne('good');
+  assert([...tags].every((x) => ['2 I·J', '3 L', '5 O'].includes(x)), '덱 표시는 폴더 안 짧은 이름: ' + [...tags].join(', '));
+  // 휴대폰 뒤로 가기 = 그만하기 → 덱 목록 (펼친 폴더 그대로)
+  await page.goBack();
+  await page.waitForTimeout(300);
+  assert(await page.isVisible('#deck-home') && await page.evaluate(() => App.view) === 'review' && await page.isVisible(`[data-folder="${spId}"][aria-expanded="true"]`), '뒤로 가기 → 덱 목록, 폴더는 펼친 채');
+  s = await st(page);
+  assert(s.reviewLog.length === logBefore + 3 && await page.textContent(goBtn) === `폴더째 복습 ${spDue - 3}장`, '복습한 3장이 기록되고 남은 수가 줄어듦');
+  // 다시 시작해서 끝까지 ('다시'를 누른 카드는 몇 장 뒤에 또 나옴)
+  await tap(page, goBtn);
+  await gradeOne('again');
+  assert(/남은 카드 \d+장/.test(await page.textContent('#study-meta')) && +(await page.textContent('#study-meta')).match(/남은 카드 (\d+)장/)[1] === spDue - 3, '‘다시’는 다시 나오므로 남은 카드 수가 그대로');
+  for (let i = 0; i < 40 && await page.isHidden('#study-done'); i++) await gradeOne('good');
+  assert(await page.isVisible('#study-done') && /‘스페인어 표현’ 폴더에서 \d+번 복습했어요/.test(await page.textContent('#study-done-text')), '끝: ‘스페인어 표현’ 폴더에서 N번 복습했어요');
+  assert(await page.textContent('#study-finish') === '덱 목록으로 돌아가기' && await page.isHidden('#study-deck'), '끝 화면 단추는 ‘덱 목록으로 돌아가기’');
+  await shot(page, 'fd10-folder-done');
+  await tap(page, '#study-finish');
+  assert(await page.isVisible('#deck-home') && await page.$eval(goBtn, (b) => b.disabled && /오늘 카드 없음/.test(b.textContent)), '덱 목록으로 돌아오면 폴더째 복습은 꺼짐 (오늘 카드 없음)');
+  assert(await dueIn(spId) === 0 && await dueIn(folderId(s, '심화영어작문II')) === otherDue, '그 폴더 카드만 복습됨 (다른 폴더는 그대로)');
+  // 덱 하나 복습은 지금처럼 덱 화면으로 돌아감
+  await tap(page, '#deck-list [data-deck="d2"]');
+  await tap(page, '#deck-study');
+  assert(await page.isHidden('#study-deck') && !/폴더/.test(await page.textContent('#study-meta')), '덱 하나 복습엔 폴더·덱 표시 없음');
+  await tap(page, '#study-back');
+  assert(await page.isVisible('#deck-detail') && await page.textContent('#deck-title') === '수특 5·6강 어휘', '덱 하나 복습을 그만두면 덱 화면');
+  await tap(page, '#deck-back');
+
   console.log('7) 링크 folder=: 없는 폴더는 새로, 같은 이름 덱이 있으면 그 덱');
   const cards = [['hola', '안녕'], ['adiós', '잘 가']];
   await page.goto(CardLink.build({ folder: '스페인어 동사', deck: '스페인어 동사 1', cards }, base));
@@ -277,7 +325,7 @@ function seed() {
     await tap(page, '#fd-suggest [data-sg-ok]');
     await page.evaluate(() => { const f = App.store.get().folders[1]; document.querySelector(`[data-folder="${f.id}"]`).click(); });
     await page.waitForTimeout(250);
-    const fit = await page.evaluate(() => [...document.querySelectorAll('.fd-folder, .fd-in .deck, .fd-tools')].every((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= -1; }));
+    const fit = await page.evaluate(() => [...document.querySelectorAll('.fd-folder, .fd-in .deck, .fd-tools, .fd-study .btn')].every((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= -1; }));
     assert(fit && await noSideScroll(page), `${w}×${h}${dark ? ' 다크' : ''}: 폴더 줄과 덱이 화면 안, 옆으로 밀리지 않음`);
     await shot(page, `fd7-${w}${dark ? '-dark' : ''}`);
     await page.context().close();

@@ -3496,6 +3496,13 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .fd-in .deck { padding: 10px 12px; }
 .fd-in .fd-empty { padding: 6px 4px 10px; font-size: 13px; color: var(--muted); }
 .fd-tools { display: flex; gap: 6px; align-items: center; }
+/* 폴더째 복습: 펼친 폴더 맨 위 단추, 복습 중 카드 위 '어느 덱' 표시 */
+.fd-study { list-style: none; margin: 0 0 8px; }
+.fd-study .btn { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; }
+.fd-study .btn .ic { width: 15px; height: 15px; }
+.study-deck { display: flex; align-items: center; justify-content: center; gap: 5px; width: fit-content; max-width: 100%; margin: -2px auto 8px; padding: 3px 10px; border-radius: 999px; background: var(--accent-soft); color: var(--accent-text, var(--accent)); font-size: 13px; font-weight: 600; }
+.study-deck .ic { width: 14px; height: 14px; flex: none; }
+.study-deck span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fd-loose { list-style: none; font-size: 12px; color: var(--muted); font-weight: 600; margin: 14px 2px 8px; }
 /* 정리: 여러 덱 골라 옮기기 */
 .fd-sel-hint { margin: -6px 2px 10px; }

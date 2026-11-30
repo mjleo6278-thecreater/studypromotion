@@ -77,10 +77,34 @@ test('목록 그리기: 폴더가 없으면 지금과 같고, 있으면 폴더 �
   h = F.listHTML(st, o);
   assert.ok(/data-deck="1"/.test(h) && /<div class="deck-name">1 F<\/div>/.test(h), '펼치면 짧은 이름으로 보임');
   assert.ok(/data-fd-new="f"/.test(h) && /data-fd-menu="f"/.test(h));
+  assert.ok(/data-fd-study="f"[^>]*>.*폴더째 복습 1장/.test(h) && !/data-fd-study="f" disabled/.test(h), '펼친 폴더 맨 위에 폴더째 복습 (오늘 카드 수)');
+  st.cards[0].due = 50;
+  assert.ok(/data-fd-study="f" disabled/.test(F.listHTML(st, o)), '오늘 카드가 없으면 누를 수 없음');
+  st.cards[0].due = 5;
   o.sel = new Set(['2']);
   h = F.listHTML(st, o);
   assert.ok(/data-sel-deck="1"/.test(h) && /data-sel-deck="2"[^>]*aria-checked="true"/.test(h) && !/data-deck=/.test(h), '정리 중에는 체크 칸 (덱이 열리지 않음)');
   assert.strictEqual(F.listHTML({ folders: [], decks: [], cards: [] }, Object.assign({}, o, { sel: null })), '<li class="empty">덱이 없어요. 아래에서 첫 덱을 만들어 보세요.</li>');
+});
+
+test('폴더째 복습: 폴더 안 모든 덱의 오늘 카드만, 섞기 / 덱 순서대로', () => {
+  const st = {
+    folders: [{ id: 'f', name: '스페인어 표현' }, { id: 'g', name: '빈 폴더' }],
+    decks: [deck('a', '스페인어 표현 1', 'f'), deck('x', '단어'), deck('b', '스페인어 표현 2', 'f')],
+    cards: [
+      { id: 'a1', deckId: 'a', due: 1 }, { id: 'a2', deckId: 'a', due: 99 }, { id: 'a3', deckId: 'a', due: 2 },
+      { id: 'x1', deckId: 'x', due: 1 }, { id: 'b1', deckId: 'b', due: 3 }, { id: 'b2', deckId: 'b', due: 4 },
+    ],
+  };
+  const isDue = (c, t) => c.due <= t;
+  const mix = F.studyQueue(st, 'f', 10, isDue, 'mix');
+  assert.deepStrictEqual([...mix].sort(), ['a1', 'a3', 'b1', 'b2'], '내일 카드(a2)·폴더 밖 덱(x1)은 빠짐');
+  // 늘 마지막 자리와 바꾸는 rand → 덱이 섞여 나옴
+  assert.deepStrictEqual(F.studyQueue(st, 'f', 10, isDue, 'mix', () => 0), ['a3', 'b1', 'b2', 'a1']);
+  const byDeck = F.studyQueue(st, 'f', 10, isDue, 'deck', () => 0);
+  assert.deepStrictEqual(byDeck.map((id) => id[0]), ['a', 'a', 'b', 'b'], '덱 순서대로 (덱 안에서만 섞기)');
+  assert.deepStrictEqual(F.studyQueue(st, 'g', 10, isDue, 'mix'), [], '덱 없는 폴더');
+  assert.deepStrictEqual(F.studyQueue(st, 'nope', 10, isDue, 'mix'), [], '없는 폴더');
 });
 
 test('저장 형식: folders 기본값, 옛 기록도 읽고 모르는 덱 칸(folderId)은 그대로', () => {
