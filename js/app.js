@@ -136,6 +136,7 @@
     }
     const prev = currentView;
     if (view !== 'review' && window.Voice) window.Voice.stop(true); // 다른 탭으로 가면 말로 복습은 조용히 끝낸다
+    if (view !== 'review' && window.Folders) window.Folders.stopSelect(); // 덱 정리도 끝낸다
     currentView = view;
     const navView = view === 'layout' ? 'account' : view; // 기능과 탭 편집은 계정·설정 안의 화면
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
@@ -195,7 +196,9 @@
       return true;
     }
     if (currentView === 'review' && window.Voice && window.Voice.active()) { window.Voice.stop(); return true; } // 말로 복습 → 결과(또는 덱 화면)
+    if (currentView === 'review' && studyFolder && !$('#study').hidden) { leaveStudy(); return true; } // 폴더째 복습 → 덱 목록
     if (currentView === 'review' && openDeckId) { $('#deck-back').click(); return true; }
+    if (currentView === 'review' && window.Folders && window.Folders.back()) return true; // 덱 정리 중이면 끝내기
     if (currentView === 'board' && window.Board && window.Board.full) { window.Board.setMode('list'); return true; } // 전체 화면 화이트보드 → 목록으로
     return false;
   }
@@ -1025,6 +1028,7 @@
   let openDeckId = null;
   let queue = [];
   let reviewedCount = 0;
+  let studyFolder = null; // 폴더째 복습 중이면 그 폴더 id (js/folders.js). 아니면 덱 하나(openDeckId)를 복습
 
   function deckCards(id) { return store.get().cards.filter((c) => c.deckId === id); }
 
@@ -1035,15 +1039,9 @@
     $('#voice-study').hidden = name !== 'voice'; // 말로 복습 (js/voice.js)
   }
 
+  // 덱 목록: 폴더 줄 · 폴더 밖 덱 · 정리(여러 덱 골라 옮기기) · 묶기 제안 (js/folders.js)
   function renderDecks() {
-    const st = store.get();
-    const t = now();
-    $('#deck-list').innerHTML = st.decks.length ? st.decks.map((d) => {
-      const cards = deckCards(d.id);
-      const due = cards.filter((c) => SRS.isDue(c, t)).length;
-      return `<li class="deck" data-deck="${esc(d.id)}"><div><div class="deck-name">${esc(d.name)}</div><div class="muted" style="font-size:13px">카드 ${cards.length}장</div></div>
-        <span class="badge${due ? '' : ' zero'}">${due ? `복습 ${due}장` : '복습 완료'}</span></li>`;
-    }).join('') : '<li class="empty">덱이 없어요. 아래에서 첫 덱을 만들어 보세요.</li>';
+    window.Folders.render();
     renderPacks();
   }
 
@@ -1118,6 +1116,7 @@
     const t = now();
     const due = cards.filter((c) => SRS.isDue(c, t)).length;
     $('#deck-title').textContent = d.name;
+    if (window.Folders) window.Folders.detail(d); // 제목 아래 폴더 단추
     $('#deck-summary').textContent = `카드 ${cards.length}장 · 오늘 복습할 카드 ${due}장`;
     $('#deck-study').disabled = due === 0;
     $('#deck-voice').disabled = cards.length === 0; // 말로 복습: 오늘 복습할 카드가 없어도 '듣기만'은 된다
@@ -1145,6 +1144,7 @@
   $('#deck-list').addEventListener('click', (e) => {
     const li = e.target.closest('[data-deck]');
     if (!li) return;
+    studyFolder = null;
     openDeckId = li.dataset.deck;
     showReviewPane('detail');
     renderDeckDetail();
@@ -1168,7 +1168,9 @@
   // 복습 화면에서 덱 하나를 연다 (id가 없으면 덱 목록). 링크로 카드를 가져온 뒤 그 덱을 보여 줄 때 쓴다
   function openDeck(id) {
     if (currentView !== 'review') go('review');
+    if (window.Folders) window.Folders.stopSelect();
     editingCardId = null;
+    studyFolder = null;
     openDeckId = id && store.get().decks.some((d) => d.id === id) ? id : null;
     showReviewPane(openDeckId ? 'detail' : 'home');
     if (openDeckId) renderDeckDetail(); else renderDecks();
@@ -1257,14 +1259,41 @@
     if (e.key === 'Escape' && e.target.closest('.card-edit')) { editingCardId = null; renderDeckDetail(); }
   });
 
-  function startStudy() {
-    const t = now();
-    queue = deckCards(openDeckId).filter((c) => SRS.isDue(c, t)).map((c) => c.id);
-    // 섞기
-    for (let i = queue.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [queue[i], queue[j]] = [queue[j], queue[i]]; }
+  function beginStudy(ids) {
+    queue = ids;
     reviewedCount = 0;
     showReviewPane('study');
     showCard();
+  }
+  function startStudy() {
+    const t = now();
+    const ids = deckCards(openDeckId).filter((c) => SRS.isDue(c, t)).map((c) => c.id);
+    // 섞기
+    for (let i = ids.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [ids[i], ids[j]] = [ids[j], ids[i]]; }
+    studyFolder = null;
+    beginStudy(ids);
+  }
+  // 폴더째 복습: 폴더 안 모든 덱의 오늘 카드를 섞어서 한 번에. 끝나거나 그만두면 덱 목록으로 (펼친 폴더 그대로)
+  const FOLDER_ORDER = 'mix';
+  function startFolderStudy(fid) {
+    const F = window.Folders, st = store.get();
+    if (!F || !F.byId(st, fid)) return;
+    const ids = F.studyQueue(st, fid, now(), SRS.isDue, FOLDER_ORDER);
+    if (!ids.length) return toast('이 폴더에는 오늘 복습할 카드가 없어요');
+    if (currentView !== 'review') go('review');
+    F.stopSelect();
+    openDeckId = null; editingCardId = null;
+    studyFolder = fid;
+    beginStudy(ids);
+  }
+  function leaveStudy() {
+    if (studyFolder) {
+      const fid = studyFolder;
+      studyFolder = null;
+      if (window.Folders) window.Folders.reveal(fid);
+      showReviewPane('home');
+      renderDecks();
+    } else { showReviewPane('detail'); renderDeckDetail(); }
   }
 
   function currentCard() { return store.get().cards.find((c) => c.id === queue[0]); }
@@ -1275,12 +1304,21 @@
     $('#flash').hidden = done;
     $('#grades').hidden = true;
     $('#study-done').hidden = !done;
+    const st = store.get(), fo = studyFolder && window.Folders ? window.Folders.byId(st, studyFolder) : null;
+    const tag = $('#study-deck');
+    tag.hidden = done || !fo;
+    $('#study-finish').textContent = fo ? '덱 목록으로 돌아가기' : '덱으로 돌아가기';
     if (done) {
       $('#study-meta').textContent = '';
-      $('#study-done-text').textContent = `${reviewedCount}번 복습했어요. 다음 복습일에 다시 알려 드릴게요.`;
+      $('#study-done-text').textContent = `${fo ? `‘${fo.name}’ 폴더에서 ` : ''}${reviewedCount}번 복습했어요. 다음 복습일에 다시 알려 드릴게요.`;
       return;
     }
-    $('#study-meta').textContent = `남은 카드 ${queue.length}장 · 복습 ${reviewedCount}회`;
+    $('#study-meta').textContent = `${fo ? `‘${fo.name}’ 폴더 · ` : ''}남은 카드 ${queue.length}장 · 복습 ${reviewedCount}회`;
+    if (fo) { // 여러 덱 카드가 섞여 나오므로 어느 덱 카드인지 (폴더 안 짧은 이름)
+      const d = st.decks.find((x) => x.id === c.deckId);
+      tag.querySelector('span').textContent = d ? window.Folders.shortName(d.name, fo.name) : '';
+      tag.hidden = !d;
+    }
     const F = Formulas(), rich = F && F.face(c, 'front');
     $('#flash').classList.toggle('mf', !!rich);
     if (rich) { $('#flash-front').innerHTML = rich; $('#flash-back').innerHTML = F.face(c, 'back'); }
@@ -1321,8 +1359,8 @@
   $('#deck-study').addEventListener('click', startStudy);
   $('#flash').addEventListener('click', flip);
   $('#grades').addEventListener('click', (e) => { const b = e.target.closest('[data-grade]'); if (b) grade(b.dataset.grade); });
-  $('#study-back').addEventListener('click', () => { showReviewPane('detail'); renderDeckDetail(); });
-  $('#study-finish').addEventListener('click', () => { showReviewPane('detail'); renderDeckDetail(); });
+  $('#study-back').addEventListener('click', leaveStudy);
+  $('#study-finish').addEventListener('click', leaveStudy);
 
   document.addEventListener('keydown', (e) => {
     if (currentView !== 'timer' || e.key !== ' ' || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1928,7 +1966,7 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.6.6';
+  const APP_VERSION = '4.7';
   const APP_DATE = '2026년 11월 30일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
@@ -2301,7 +2339,7 @@
     // 지금 돌고 있는 집중 타이머가 타임테이블에 칠할 구간 (끝나면 이대로 기록된다)
     timerLive: () => (timer.mode === 'focus' && timer.running ? { from: now() - (timer.total - Math.max(0, (timer.endAt - now()) / 1000)) * 1000, to: now(), end: timer.endAt, subjectId: timer.subjectId || null, label: timer.label || null, taskId: timer.taskId || null } : null),
     // 복습 화면 (말로 복습 js/voice.js가 쓴다)
-    review: { deckId: () => openDeckId, pane: showReviewPane, detail: renderDeckDetail, cards: deckCards },
+    review: { deckId: () => openDeckId, pane: showReviewPane, detail: renderDeckDetail, cards: deckCards, list: renderDecks, studyFolder: startFolderStudy, folder: () => studyFolder },
     openLog, dropCredit, setTaskDone, setTaskMark, subjectOptions, logOverlaps, recordSpan: (from, to, subjectId, memo) => recordClock({ from, to }, subjectId, memo), spanFull: (from, to) => dayFull(clockDays(from, to)), timerBusy, startFocus, syncTimerLen, stopTimer: stopTimerForStopwatch, timerRunning: () => timer.running, timerDot, renderHomeToday, version: APP_VERSION, get view() { return currentView; } };
 
   if (!restoreTimer()) setMode('focus');
