@@ -3352,6 +3352,44 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .lock-subj-chip.active .sel-dot.none { box-shadow: inset 0 0 0 1.5px currentColor; }
 .lock-subj-chip.active .sel-dot:not(.none) { box-shadow: 0 0 0 1.5px var(--ink-text); }
 .lock-ask-note { white-space: pre-line; color: var(--muted); font-size: 13.5px; line-height: 1.55; word-break: keep-all; }
+/* 안내 줄 (v4.6.6) */
+.lock-ask-line { display: block; }
+.lock-ask-line + .lock-ask-line { margin-top: 4px; }
+/* 스톱워치가 재는 중일 때 고르는 세 가지 (v4.6.6): 과목 그대로 유지 / 과목 바꿔서 켜 두기 / 폰만 잠그기 */
+.lock-modes { display: flex; flex-direction: column; gap: 6px; margin: 0 0 14px; }
+.lock-mode { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.lock-mode > span { flex: 1; min-width: 0; }
+.lock-mode b { display: block; font-size: 15px; font-weight: 600; line-height: 1.35; }
+.lock-mode small { display: block; margin-top: 2px; font-size: 13px; line-height: 1.45; color: var(--muted); word-break: keep-all; }
+.lock-mode.active { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.lock-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lock-radio { flex: none; width: 18px; height: 18px; margin-top: 1px; border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--muted); transition: box-shadow .12s; }
+.lock-mode.active .lock-radio { box-shadow: inset 0 0 0 5.5px var(--ink); }
+.lock-subj-tag { margin-left: -1px; padding: 1px 6px; border-radius: 999px; background: var(--bg); color: var(--muted); font-size: 11.5px; font-style: normal; font-weight: 600; line-height: 1.5; }
+.lock-subj-chip.active .lock-subj-tag { background: color-mix(in srgb, currentColor 20%, transparent); color: inherit; }
+@media (max-height: 520px) {
+  .lock-mode { padding: 8px 10px; }
+  .lock-mode small { font-size: 12.5px; line-height: 1.4; }
+}
+/* 가로 화면 (높이가 낮을 때): 왼쪽에 과목과 안내, 오른쪽에 단추 (스크롤 없이 세 단추가 한 화면에) */
+@media (max-height: 520px) and (min-width: 640px) {
+  #ask .ask-box:has(> #ask-extra:not([hidden])) { width: min(760px, 100%); display: grid; grid-template-columns: minmax(0, 1fr) 210px; column-gap: 22px; align-items: start; }
+  #ask .ask-box:has(> #ask-extra:not([hidden])) > #ask-msg { grid-column: 1; grid-row: 1; }
+  #ask .ask-box:has(> #ask-extra:not([hidden])) > #ask-extra { grid-column: 1; grid-row: 2; }
+  #ask .ask-box:has(> #ask-extra:not([hidden])) > .ask-actions { grid-column: 2; grid-row: 1 / span 2; align-self: center; flex-direction: column-reverse; align-items: stretch; }
+  .lock-subj { margin-bottom: 10px; }
+  .lock-ask-line + .lock-ask-line { margin-top: 2px; }
+  /* 스톱워치가 재는 중이면: 왼쪽에 질문과 세 가지, 오른쪽에 과목·안내와 단추 */
+  #ask .ask-box:has(> #ask-extra:not([hidden]) .lock-modes) { width: min(800px, 100%); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+  #ask .ask-box:has(> #ask-extra:not([hidden]) .lock-modes) > #ask-extra, #ask-extra .lock-ask:has(.lock-modes) { display: contents; }
+  #ask .ask-box:has(> #ask-extra:not([hidden]) .lock-modes) > #ask-msg { grid-column: 1; grid-row: 1; }
+  .lock-ask:has(.lock-modes) > .lock-ask-l { grid-column: 1; grid-row: 2 / span 2; }
+  .lock-ask:has(.lock-modes) > .lock-ask-r { grid-column: 2; grid-row: 1 / span 2; }
+  .lock-ask:has(.lock-modes) .lock-ask-note { margin-bottom: 12px; }
+  .lock-modes { margin: 0; }
+  #ask .ask-box:has(> #ask-extra:not([hidden]) .lock-modes) > .ask-actions { grid-column: 2; grid-row: 3; align-self: end; flex-direction: row; }
+  #ask .ask-box:has(> #ask-extra:not([hidden]) .lock-modes) > .ask-actions .btn { flex: 1; }
+}
 /* 잠금 화면: 같이 재는 스톱워치 */
 .lock-sw { padding: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .1); color: #ddd; font-size: 14px; font-variant-numeric: tabular-nums; }
 .lock-sw[hidden] { display: none; }

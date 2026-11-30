@@ -103,20 +103,42 @@
   });
   renderLockChips();
 
-  // 잠글 과목 고르기: 확인 창 안에 과목 칩을 넣는다 (스톱워치가 재는 중이면 그 과목, 아니면 위 ‘과목’ 칸이 먼저 골라져 있다)
+  // 스톱워치가 재는 중에 잠글 때 고르는 두 가지 (v4.6.6 사용자 요청). 과목은 아래 과목 목록에서 따로 고른다
+  //  (지금 재는 과목에 ‘그대로’ 표시가 붙어 처음부터 골라져 있다)
+  //  keep: 스톱워치 켜 둔 채 잠그기 — 잠금 중에도, 끝난 뒤에도 스톱워치가 계속 잰다. 다른 과목을 고르면 지금까지를 기록하고 그 과목으로 바꿔서
+  //        잠금 시간은 스톱워치가 재므로 같은 시간이 두 번 쌓이지 않게 잠금은 따로 기록하지 않는다
+  //  only: 스톱워치 끄고 폰만 잠그기 — 스톱워치는 지금까지를 기록하고 꺼지고, 잠금이 고른 과목으로 따로 기록된다
+  const LOCK_MODES = [
+    ['keep', '스톱워치 켜 둔 채 잠그기'],
+    ['only', '스톱워치 끄고 폰만 잠그기'],
+  ];
+
+  // 잠금 확인 창 안에 넣는 칸: (스톱워치가 재는 중이면 두 가지) + 과목 목록 + 안내
   //  swSid: 재는 중인 스톱워치 과목('' = 과목 없이, null = 스톱워치 안 켬)  tm: 집중 타이머가 진행 중이면 'focus'
+  //  pick: 처음 골라 둘 과목 (스톱워치가 재는 중이면 그 과목, 아니면 위 ‘과목’ 칸)
   function lockAskBody(pick, swSid, tm) {
     const subs = store.get().subjects || [];
     const box = document.createElement('div');
     box.className = 'lock-ask';
+    const withSw = swSid != null;
     const name = (id) => { const s = id && App.subjectById(id); return s ? s.name : '과목 없음'; };
+    const ro = (id) => (id ? name(id) + Stats.josa(name(id), '으로/로') : '과목 없이');
     const chip = (id, label, color) => `<button type="button" class="chip lock-subj-chip" role="radio" data-lsub="${App.esc(id)}">`
-      + `<i class="sel-dot${color ? '' : ' none'}"${color ? ` style="background:${App.esc(color)}"` : ''}></i><span>${App.esc(label)}</span></button>`;
-    box.innerHTML = (subs.length
-      ? `<p class="lock-ask-label" id="lock-subj-label">과목</p><div class="lock-subj" role="radiogroup" aria-labelledby="lock-subj-label">`
-        + subs.map((x) => chip(x.id, x.name, x.color)).join('') + chip('', '과목 없음', '') + '</div>'
+      + `<i class="sel-dot${color ? '' : ' none'}"${color ? ` style="background:${App.esc(color)}"` : ''}></i><span>${App.esc(label)}</span>`
+      + (withSw && id === swSid ? '<em class="lock-subj-tag">그대로</em>' : '') + '</button>';
+    let mode = withSw ? 'keep' : null;
+    // 왼쪽 묶음(두 가지)과 오른쪽 묶음(과목·안내): 폰은 위아래로, 가로 화면은 나란히 (styles.css)
+    box.innerHTML = (withSw
+      ? `<div class="lock-ask-l"><p class="lock-ask-label" id="lock-mode-label"></p><div class="lock-modes" role="radiogroup" aria-labelledby="lock-mode-label">`
+        + LOCK_MODES.map(([k, t]) => `<button type="button" class="lock-mode" role="radio" data-lmode="${k}"><i class="lock-radio" aria-hidden="true"></i><span><b>${App.esc(t)}</b><small data-lmode-hint="${k}"></small></span></button>`).join('')
+        + '</div></div>'
       : '')
-      + '<p class="lock-ask-note" id="lock-ask-note"></p>';
+      + '<div class="lock-ask-r">'
+      + (subs.length
+        ? `<div class="lock-subj-box"><p class="lock-ask-label" id="lock-subj-label">과목</p><div class="lock-subj" role="radiogroup" aria-labelledby="lock-subj-label">`
+          + subs.map((x) => chip(x.id, x.name, x.color)).join('') + chip('', '과목 없음', '') + '</div></div>'
+        : '')
+      + '<p class="lock-ask-note" id="lock-ask-note"></p></div>';
     const note = box.querySelector('#lock-ask-note');
     const paint = () => {
       box.querySelectorAll('[data-lsub]').forEach((b) => {
@@ -125,41 +147,54 @@
         b.setAttribute('aria-checked', String(on));
         b.tabIndex = on ? 0 : -1;
       });
-      const lines = [];
-      if (swSid != null) {
-        lines.push('재고 있던 스톱워치는 멈추지 않고 이어서 재요. 화면을 꺼 둔 시간도 그대로 세요.');
-        if (pick !== swSid) {
-          const SW = window.Stopwatch, live = SW && SW.live ? SW.live() : null;
-          const m = live ? Math.floor((live.to - live.from) / 60000) : 0;
-          const ro = (id) => name(id) + (id ? Stats.josa(name(id), '으로/로') : '으로');
-          lines.push(`지금까지 잰 ${m >= 1 ? Stats.formatMinutes(m) : '시간'}은 ${ro(swSid)} 기록하고, ${ro(pick)} 이어서 재요.`);
-        }
+      if (withSw) {
+        const SW = window.Stopwatch, live = SW && SW.live ? SW.live() : null;
+        const m = live ? Math.floor((live.to - live.from) / 60000) : 0;
+        const fm = Stats.formatMinutes(m);
+        const who = swSid ? `${name(swSid)}${Stats.josa(name(swSid), '을/를')}` : '과목 없이';
+        box.querySelector('#lock-mode-label').textContent = m >= 1 ? `스톱워치가 ${who} ${fm}째 재고 있어요` : `스톱워치가 ${who} 재고 있어요`;
+        const hint = {
+          keep: (pick === swSid ? `잠금 중에도 ${ro(swSid)} 이어서 재고,`
+            : `${m >= 1 ? `지금까지 잰 ${fm}${Stats.josa(fm, '은/는')} ${ro(swSid)} 기록하고 ` : ''}${ro(pick)} 바꿔서 재고,`) + ' 잠금이 끝나도 계속 재요.',
+          only: (m >= 1 ? `스톱워치는 지금까지 잰 ${fm}${Stats.josa(fm, '을/를')} ${ro(swSid)} 기록하고 꺼져요.` : '스톱워치는 꺼져요(1분이 안 돼서 기록하지 않아요).')
+            + ` 잠금 시간은 ${ro(pick)} 따로 기록돼요.`,
+        };
+        box.querySelectorAll('[data-lmode]').forEach((b) => {
+          const on = b.dataset.lmode === mode;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-checked', String(on));
+          b.tabIndex = on ? 0 : -1;
+          b.querySelector('small').textContent = hint[b.dataset.lmode];
+        });
       }
-      else lines.push('화면을 꺼 둔 시간도 공부 시간으로 세요.');
+      const lines = ['화면을 꺼 둔 시간도 공부 시간으로 세요.'];
       if (tm === 'focus') lines.push('진행 중인 집중 타이머는 멈추고 지금까지를 기록해요.');
       lines.push('중간에 그만두려면 3초 길게 눌러야 해요.');
-      note.textContent = lines.join('\n');
+      note.innerHTML = lines.map((t) => `<span class="lock-ask-line">${App.esc(t)}</span>`).join('');
     };
     box.addEventListener('click', (e) => {
+      const m = e.target.closest('[data-lmode]');
+      if (m) { mode = m.dataset.lmode; paint(); return; }
       const b = e.target.closest('[data-lsub]');
       if (!b) return;
       pick = b.dataset.lsub;
       paint();
     });
-    // 화살표로 옆 과목 (라디오 묶음처럼)
+    // 화살표로 옆 칸 (라디오 묶음처럼, 두 가지와 과목 칩 각각)
     box.addEventListener('keydown', (e) => {
       if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
-      const list = [...box.querySelectorAll('[data-lsub]')];
+      const isMode = !!(document.activeElement && document.activeElement.dataset.lmode);
+      const list = [...box.querySelectorAll(isMode ? '[data-lmode]' : '[data-lsub]')];
       const i = list.indexOf(document.activeElement);
       if (i < 0) return;
       e.preventDefault();
       const n = list[(i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? list.length - 1 : 1)) % list.length];
-      pick = n.dataset.lsub;
+      if (isMode) mode = n.dataset.lmode; else pick = n.dataset.lsub;
       paint();
       n.focus();
     });
     paint();
-    return { box, picked: () => pick };
+    return { box, picked: () => pick, mode: () => mode };
   }
 
   let asking = false;
@@ -171,19 +206,29 @@
     const SW = window.Stopwatch;
     const live = SW && SW.live ? SW.live() : null;
     const valid = (id) => (id && App.subjectById(id) ? id : '');
-    // 스톱워치가 재는 중이면 멈추지 않고 그대로 둔다 (잠금 시간은 스톱워치가 재므로 같은 시간이 두 번 쌓이지 않게 잠금은 따로 기록하지 않는다)
     // 집중 타이머는 끝나는 소리가 잠금 중에 울리지 않게 지금까지를 기록하고 멈춘다
     const swSid = live ? valid(live.subjectId) : null;
     const tm = App.timerBusy ? App.timerBusy() : null;
     const body = lockAskBody(live ? swSid : valid(sel && sel.value), swSid, tm);
     asking = true;
     let yes;
-    try { yes = await ask(`${Stats.formatMinutes(mins)} 동안 잠글까요?`, { ok: '잠그기', extra: body.box }); } finally { asking = false; }
+    try {
+      yes = await ask(`${Stats.formatMinutes(mins)} 동안 잠글까요?`, { ok: '잠그기', extra: body.box });
+    } finally { asking = false; }
     if (!yes || lock) return;
+    const mode = body.mode();
     const sid = valid(body.picked());
     let swOn = !!(SW && SW.running());
-    // 다른 과목을 골랐으면 스톱워치도 지금까지를 기록하고 그 과목으로 이어서 잰다
-    if (swOn && SW.switchSubject) { await SW.switchSubject(sid); swOn = SW.running(); }
+    if (swOn && mode === 'only') {
+      // 스톱워치 끄고 폰만 잠그기: 스톱워치는 지금까지를 기록하고 멈춘다
+      await SW.stop();
+      swOn = SW.running();
+      if (swOn) return; // 멈추지 못했으면(다른 확인 창이 떠 있는 등) 잠그지 않는다
+    } else if (swOn && SW.switchSubject) {
+      // 켜 둔 채 잠그기: 다른 과목을 골랐으면 지금까지를 기록하고 그 과목으로 이어서 잰다 (‘그대로’면 아무것도 안 함)
+      await SW.switchSubject(sid);
+      swOn = SW.running();
+    }
     if (App.timerBusy && App.timerBusy()) App.stopTimer();
     // 위 ‘과목’ 칸도 고른 과목으로 (다음에 잠그거나 집중 타이머를 켤 때 그대로)
     if (sel && sel.value !== sid) { sel.value = sid; sel.dispatchEvent(new Event('change', { bubbles: true })); }

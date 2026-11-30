@@ -272,8 +272,23 @@ const SW = 'studypromotion.stopwatch';
   const ses0 = (await state()).sessions.length;
   await page.click('[data-lock="30"]');
   await page.click('#lock-start');
-  assert(/^30분 동안 잠글까요\?$/.test(await page.textContent('#ask-msg')) && /멈추지 않고 이어서 재요\. 화면을 꺼 둔 시간도 그대로 세요/.test(await page.textContent('#lock-ask-note')), '잠금 확인 창: 스톱워치는 이어서 잰다고 알림');
-  assert((await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'true' && (await page.locator('#ask-extra [data-lsub]').count()) === subs.length + 1, '확인 창에서 과목을 고를 수 있고, 재는 스톱워치 과목(수학)이 먼저 골라져 있음');
+  const lockNote = () => page.textContent('#lock-ask-note');
+  const hint = (k) => page.textContent(`#ask-extra [data-lmode-hint="${k}"]`);
+  const modeOn = (k) => page.getAttribute(`#ask-extra [data-lmode="${k}"]`, 'aria-checked');
+  assert(/^30분 동안 잠글까요\?$/.test(await page.textContent('#ask-msg')) && (await page.textContent('#lock-mode-label')) === '스톱워치가 수학을 5분째 재고 있어요' && /화면을 꺼 둔 시간도 공부 시간으로 세요/.test(await lockNote()), '잠금 확인 창: 스톱워치가 무엇을 얼마나 재고 있는지 알림');
+  // 스톱워치가 재는 중이면 두 가지 중에 고르고 과목은 과목 목록에서 따로 (v4.6.6): 켜 둔 채 잠그기 / 끄고 폰만 잠그기
+  assert((await page.$$eval('#ask-extra [data-lmode]', (els) => els.map((e) => e.querySelector('b').textContent))).join('|') === '스톱워치 켜 둔 채 잠그기|스톱워치 끄고 폰만 잠그기' && (await modeOn('keep')) === 'true', '두 가지가 있고 ‘켜 둔 채 잠그기’가 먼저 골라져 있음');
+  assert((await page.textContent('#ask-ok')) === '잠그기' && await page.isHidden('#ask-alt') && await page.isVisible('#ask-extra .lock-subj') && (await page.locator('#ask-extra [data-lsub]').count()) === subs.length + 1, '단추는 잠그기·취소, 과목 목록은 늘 보임');
+  assert((await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'true' && (await page.textContent(`#ask-extra [data-lsub="${math.id}"]`)) === '수학그대로' && (await page.locator('#ask-extra .lock-subj-tag').count()) === 1, '지금 재는 수학에 ‘그대로’ 표시가 붙어 먼저 골라져 있음');
+  assert((await hint('keep')) === '잠금 중에도 수학으로 이어서 재고, 잠금이 끝나도 계속 재요.' && (await hint('only')) === '스톱워치는 지금까지 잰 5분을 수학으로 기록하고 꺼져요. 잠금 시간은 수학으로 따로 기록돼요.', '두 가지가 각각 어떻게 되는지 알림 (' + (await hint('only')) + ')');
+  // 영어를 누르면 두 설명이 바로 바뀐다
+  await page.click(`#ask-extra [data-lsub="${eng.id}"]`);
+  assert((await hint('keep')) === '지금까지 잰 5분은 수학으로 기록하고 영어로 바꿔서 재고, 잠금이 끝나도 계속 재요.' && /잠금 시간은 영어로 따로 기록돼요/.test(await hint('only')), '고른 과목이 두 설명에 바로 반영 (' + (await hint('keep')) + ')');
+  await page.click('#ask-extra [data-lmode="only"]');
+  assert((await modeOn('only')) === 'true' && (await modeOn('keep')) === 'false', '끄고 폰만 잠그기를 누르면 그것이 골라짐');
+  // 다시 켜 둔 채·수학 그대로로 돌아와서 잠근다
+  await page.click('#ask-extra [data-lmode="keep"]');
+  await page.click(`#ask-extra [data-lsub="${math.id}"]`);
   await page.click('#ask-ok');
   await page.waitForTimeout(150);
   const swA = await swState();
@@ -317,8 +332,8 @@ const SW = 'studypromotion.stopwatch';
   await page.click('[data-lock="30"]'); // 새로고침해서 잠글 시간이 처음(1시간)으로 돌아가 있다
   await page.click('#lock-start');
   await page.click(`#ask-extra [data-lsub="${eng.id}"]`);
-  assert((await page.getAttribute(`#ask-extra [data-lsub="${eng.id}"]`, 'aria-checked')) === 'true' && (await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'false', '확인 창에서 영어를 누르면 영어가 골라짐');
-  assert(/지금까지 잰 8분은 수학으로 기록하고, 영어로 이어서 재요/.test(await page.textContent('#lock-ask-note')), '과목을 바꾸면 어떻게 되는지 알림');
+  assert((await page.getAttribute(`#ask-extra [data-lsub="${eng.id}"]`, 'aria-checked')) === 'true' && (await page.getAttribute(`#ask-extra [data-lsub="${math.id}"]`, 'aria-checked')) === 'false' && (await modeOn('keep')) === 'true', '확인 창에서 영어를 누르면 영어가 골라짐 (켜 둔 채 잠그기 그대로)');
+  assert((await hint('keep')) === '지금까지 잰 8분은 수학으로 기록하고 영어로 바꿔서 재고, 잠금이 끝나도 계속 재요.', '과목을 바꾸면 어떻게 되는지 알림 (' + (await hint('keep')) + ')');
   await page.click('#ask-ok');
   await page.waitForTimeout(150);
   const swD = await swState();
@@ -340,6 +355,32 @@ const SW = 'studypromotion.stopwatch';
   await page.waitForTimeout(100);
   const engRec = (await swSessions()).filter((x) => x.subjectId === eng.id).pop();
   assert(!(await state()).sessions.some((x) => x.lock) && engRec && engRec.minutes === 4, '스톱워치와 같이 잠근 동안은 잠금 기록이 생기지 않고, 영어는 화면 끈 4분까지 기록 (' + (engRec && engRec.minutes) + '분)');
+  // 폰만 잠그기 (v4.6.6): 스톱워치는 지금까지를 재던 과목으로 기록하고 멈추고, 잠금은 고른 과목으로 따로 기록한다
+  await page.tap('[data-ttab="sw"]');
+  await page.tap(`#sw-list [data-sw="${math.id}"]`);
+  await backdate(6 * 60);
+  await page.tap('[data-ttab="focus"]');
+  await page.click('[data-lock="30"]');
+  const swN = await swCount();
+  await page.click('#lock-start');
+  await page.click('#ask-extra [data-lmode="only"]');
+  await page.click(`#ask-extra [data-lsub="${eng.id}"]`);
+  await page.click('#ask-ok');
+  await page.waitForTimeout(150);
+  const only6 = (await swSessions()).slice(swN);
+  const lkOnly = await lockState();
+  assert(!(await swState()).running && only6.length === 1 && only6[0].subjectId === math.id && only6[0].minutes === 6 && /수학 6분 기록했어요/.test(await toastText()), '폰만 잠그면 스톱워치는 수학 6분을 기록하고 멈춤');
+  assert(await page.isVisible('#lock-screen') && lkOnly && !lkOnly.sw && lkOnly.subjectId === eng.id && /^영어 · 30분 잠금$/.test(await page.textContent('#lock-sub')) && await page.isHidden('#lock-sw'), '잠금은 스톱워치 없이 영어로 (잠금 화면에 스톱워치 줄 없음)');
+  await page.evaluate(() => Stopwatch.start());
+  assert(!(await swState()).running, '잠금 중에는 스톱워치를 새로 켤 수 없음');
+  await endLock();
+  const lockRec = (await state()).sessions.filter((x) => x.lock).pop();
+  assert(await page.isHidden('#lock-screen') && lockRec && lockRec.subjectId === eng.id && lockRec.minutes >= 29 && (await swCount()) === swN + 1 && /잠금 완료! 29분 공부를 기록했어요/.test(await toastText()), '잠금이 끝나면 잠금 시간(29분 59초 → 29분)이 영어로 따로 기록 (' + (lockRec && lockRec.minutes) + '분)');
+  // 스톱워치가 안 켜져 있으면 예전처럼 ‘잠그기’ 하나
+  await page.click('[data-lock="30"]');
+  await page.click('#lock-start');
+  assert((await page.textContent('#ask-ok')) === '잠그기' && await page.isHidden('#ask-alt') && (await page.locator('#ask-extra [data-lmode]').count()) === 0 && await page.isVisible('#ask-extra .lock-subj') && (await page.locator('#ask-extra .lock-subj-tag').count()) === 0, '스톱워치가 꺼져 있으면 두 가지 없이 과목 칩과 잠그기 단추');
+  await page.click('#ask-cancel');
   // 다음 테스트를 위해 과목 칸을 처음처럼
   await page.evaluate(() => { const el = document.querySelector('#timer-subject'); el.value = ''; el.dispatchEvent(new Event('change', { bubbles: true })); });
   await page.tap('[data-ttab="focus"]');
