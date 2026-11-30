@@ -7,14 +7,15 @@
  *  1) 글자 그대로 (사람·AI가 손으로 써도 틀리지 않게)
  *     https://mjleo6278-thecreater.github.io/studypromotion/#cards&deck=스페인어+1과&c=hola~안녕&c=adiós~잘+가
  *     - c 하나가 카드 한 장: 앞면~뒷면 (첫 번째 ~에서 나눈다). deck(덱 이름)은 없어도 된다.
+ *     - folder=폴더 이름 (v4.7, 없어도 된다): 새 덱을 그 폴더에 넣는다. 그런 폴더가 없으면 새로 만든다. 옛 버전은 모르고 넘어간다
  *     - 띄어쓰기는 + (또는 %20). 글자로 쓰려면 바꿔 적을 것: + %2B, & %26, # %23, % %25, ~ %7E, ( %28, ) %29
  *     - 한글·악센트(á ñ ¿)·쉼표·물음표 같은 나머지 글자는 그대로 쓴다.
  *  2) 압축 (아주 긴 목록을 프로그램으로 만들 때)
- *     …/studypromotion/#cards&z=<base64url( deflate-raw( UTF-8 JSON {"deck":"…","cards":[["앞","뒤"],…]} ) )>
+ *     …/studypromotion/#cards&z=<base64url( deflate-raw( UTF-8 JSON {"folder":"…","deck":"…","cards":[["앞","뒤"],…]} ) )>  (folder는 없어도 된다)
  */
 (function (root) {
   const HOME = 'https://mjleo6278-thecreater.github.io/studypromotion/';
-  const LIMIT = { cards: 1000, front: 300, back: 500, deck: 40 }; // 앞·뒤 길이는 카드 고치기 칸과 같게
+  const LIMIT = { cards: 1000, front: 300, back: 500, deck: 40, folder: 30 }; // 앞·뒤 길이는 카드 고치기 칸과 같게, 폴더 이름은 js/folders.js와 같게
 
   const clean = (s, max) => String(s == null ? '' : s).replace(/\s+/g, ' ').trim().slice(0, max);
   const sameKey = (f, b) => clean(f, LIMIT.front).toLowerCase() + '\u0000' + clean(b, LIMIT.back).toLowerCase();
@@ -48,7 +49,7 @@
   }
 
   // 읽은 카드를 다듬는다: 빈 칸·너무 긴 글·링크 안에서 겹친 카드를 정리
-  function tidy(deck, list, bad) {
+  function tidy(deck, list, bad, folder) {
     const cards = [], seen = new Set();
     let dup = 0, over = 0;
     list.forEach((p) => {
@@ -60,7 +61,10 @@
       seen.add(k);
       cards.push([f, b]);
     });
-    return { deck: clean(deck, LIMIT.deck), cards, bad, dup, over };
+    const out = { deck: clean(deck, LIMIT.deck), cards, bad, dup, over };
+    const f = clean(folder, LIMIT.folder);
+    if (f) out.folder = f;
+    return out;
   }
 
   function b64urlBytes(s) {
@@ -79,7 +83,7 @@
     return new Uint8Array(buf);
   }
 
-  // 주소의 # 뒷부분 → { deck, cards: [[앞, 뒤], …], bad(읽지 못한 칸), dup(겹친 카드), over(너무 많아 뺀 카드) }
+  // 주소의 # 뒷부분 → { deck, folder?(있을 때만), cards: [[앞, 뒤], …], bad(읽지 못한 칸), dup(겹친 카드), over(너무 많아 뺀 카드) }
   async function read(hash) {
     const fs = fields(hash);
     const get = (k) => { const f = fs.find((x) => x[0] === k); return f ? f[1] : null; };
@@ -90,7 +94,7 @@
       try { data = JSON.parse(new TextDecoder().decode(await pipe(b64urlBytes(z), new DecompressionStream('deflate-raw')))); }
       catch (e) { throw new Error('링크가 중간에 잘렸거나 망가졌어요. 링크를 다시 받아 주세요.'); }
       const list = Array.isArray(data && data.cards) ? data.cards : [];
-      return tidy(data && data.deck, list.map((c) => (Array.isArray(c) ? c : c && [c.front, c.back])), 0);
+      return tidy(data && data.deck, list.map((c) => (Array.isArray(c) ? c : c && [c.front, c.back])), 0, data && data.folder);
     }
     let bad = 0;
     const list = [];
@@ -99,8 +103,8 @@
       const p = splitCard(v);
       if (p) list.push(p); else if (decodePart(v).trim()) bad++;
     });
-    const deck = get('deck');
-    return tidy(deck == null ? '' : decodePart(deck), list, bad);
+    const deck = get('deck'), folder = get('folder');
+    return tidy(deck == null ? '' : decodePart(deck), list, bad, folder == null ? '' : decodePart(folder));
   }
 
   // 링크 만들기 (테스트·도구용). 바꿔 적어야 하는 글자만 %로, 나머지는 그대로 둔다
@@ -110,11 +114,11 @@
       .replace(/ /g, '+');
   }
   function build(data, base) {
-    return (base || HOME) + '#cards' + (data.deck ? '&deck=' + enc(data.deck) : '') +
+    return (base || HOME) + '#cards' + (data.folder ? '&folder=' + enc(data.folder) : '') + (data.deck ? '&deck=' + enc(data.deck) : '') +
       (data.cards || []).map((c) => '&c=' + enc(c[0]) + '~' + enc(c[1])).join('');
   }
   async function buildZip(data, base) {
-    const json = JSON.stringify({ deck: data.deck || '', cards: data.cards || [] });
+    const json = JSON.stringify(Object.assign(data.folder ? { folder: data.folder } : {}, { deck: data.deck || '', cards: data.cards || [] }));
     return (base || HOME) + '#cards&z=' + bytesB64url(await pipe(new TextEncoder().encode(json), new CompressionStream('deflate-raw')));
   }
 
@@ -159,30 +163,55 @@
 
   function confirmSheet(data) {
     const { esc, store } = root.App;
-    const decks = store.get().decks;
+    const st0 = store.get(), decks = st0.decks;
     const name0 = data.deck || `가져온 카드 ${shortDate()}`;
     const same = decks.find((d) => norm(d.name) === norm(name0));
     let pick = same ? same.id : ''; // '' = 새 덱
+    // 넣을 폴더 (js/folders.js): 같은 이름 덱이 있으면 그 덱의 폴더, 아니면 링크의 folder=, 아니면 덱 이름 앞부분이 같은 폴더
+    //  fpick: 폴더 id, '' 폴더 밖, 'new' 새 폴더 (이름은 칸에)
+    const Fo = root.Folders;
+    const folders = Fo ? Fo.list(st0) : [];
+    const fOf = (d) => (Fo && Fo.folderOf(st0, d) ? d.folderId : '');
+    let fpick = '';
+    const fnew = data.folder && !(Fo && Fo.byName(st0, data.folder)) ? data.folder : '';
+    if (same) fpick = fOf(same);
+    else if (data.folder && Fo) fpick = fnew ? 'new' : Fo.byName(st0, data.folder).id;
+    else if (Fo) { const g = Fo.guess(st0, name0); fpick = g ? g.id : ''; }
+    const useFolders = !!Fo && (folders.length > 0 || !!data.folder);
+    const deckLabel = (d) => { const f = Fo && Fo.folderOf(st0, d); return f ? Fo.shortName(d.name, f.name) : d.name; };
     const signedIn = !!(root.Cloud && root.Cloud.meta && root.Cloud.meta.uid);
     const notes = [];
     if (data.bad) notes.push(`형식이 맞지 않는 ${data.bad}칸은 뺐어요.`);
     if (data.dup) notes.push(`링크 안에서 겹친 카드 ${data.dup}장은 한 장만 넣어요.`);
     if (data.over) notes.push(`한 번에 ${LIMIT.cards}장까지만 넣어요. 나머지 ${data.over}장은 뺐어요.`);
-    const deckOpt = (id, label, hint) => `<button type="button" class="ui-opt cl-deck" data-cl-deck="${esc(id)}" role="radio">` +
+    const deckOpt = (id, label, hint, fid) => `<button type="button" class="ui-opt cl-deck" data-cl-deck="${esc(id)}"${fid != null ? ` data-cl-in="${esc(fid)}"` : ''} role="radio">` +
       `<span><b>${esc(label)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span><svg class="ui-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
     const body =
       `<p class="cl-where muted small">${signedIn ? '확인하면 이 기기와 로그인한 계정에 함께 저장돼요.' : '로그인하지 않아 이 기기에만 저장돼요. 계정에도 넣으려면 먼저 로그인해 주세요.'}</p>` +
       (notes.length ? `<p class="cl-note small">${esc(notes.join(' '))}</p>` : '') +
+      (useFolders ? '<p class="ui-group">넣을 폴더</p><div class="cl-folders" role="radiogroup" aria-label="넣을 폴더">' +
+        `<button type="button" class="chip" data-cl-folder="" role="radio">폴더 밖</button>` +
+        folders.map((f) => `<button type="button" class="chip" data-cl-folder="${esc(f.id)}" role="radio">${esc(f.name)}</button>`).join('') +
+        '<button type="button" class="chip cl-fnew" data-cl-folder="new" role="radio">＋ 새 폴더</button></div>' +
+        `<label class="cl-fname" hidden><input class="cl-fname-in" value="${esc(fnew)}" maxlength="${LIMIT.folder}" autocomplete="off" placeholder="새 폴더 이름" aria-label="새 폴더 이름"></label>` +
+        (data.folder ? `<p class="cl-fhint muted small">링크에 적힌 폴더: ‘${esc(data.folder)}’${fnew ? ' (새로 만들어요)' : ''}</p>` : '') : '') +
       '<p class="ui-group">넣을 덱</p><div class="ui-opts cl-decks" role="radiogroup" aria-label="넣을 덱">' +
       deckOpt('', '새 덱 만들기') +
       `<label class="cl-name"><input class="cl-name-in" value="${esc(name0)}" maxlength="${LIMIT.deck}" autocomplete="off" aria-label="새 덱 이름"></label>` +
-      decks.map((d) => deckOpt(d.id, d.name, `카드 ${store.get().cards.filter((c) => c.deckId === d.id).length}장`)).join('') + '</div>' +
+      decks.map((d) => deckOpt(d.id, deckLabel(d), `카드 ${store.get().cards.filter((c) => c.deckId === d.id).length}장`, useFolders ? fOf(d) : null)).join('') + '</div>' +
       `<p class="ui-group">카드 ${data.cards.length}장</p><ol class="cl-list">` +
       data.cards.map((c, i) => `<li data-i="${i}"><b>${esc(c[0])}</b><span>${esc(c[1])}</span></li>`).join('') + '</ol>' +
       '<div class="cl-foot"><button type="button" class="btn" data-cl-cancel>넣지 않기</button><button type="button" class="btn primary" data-cl-ok></button></div>';
 
     let box = null; // 이 창 (닫히는 중인 앞 창이 잠깐 남아 있어도 헷갈리지 않게 이 안에서만 찾는다)
     const paint = () => {
+      if (useFolders) { // 고른 폴더의 덱만 보인다 (새 폴더면 새 덱만)
+        box.querySelectorAll('[data-cl-folder]').forEach((b) => { const on = b.dataset.clFolder === fpick; b.classList.toggle('active', on); b.setAttribute('aria-checked', String(on)); });
+        box.querySelector('.cl-fname').hidden = fpick !== 'new';
+        let seen = false;
+        box.querySelectorAll('[data-cl-in]').forEach((b) => { b.hidden = b.dataset.clIn !== fpick; if (b.dataset.clDeck === pick && !b.hidden) seen = true; });
+        if (pick && !seen) pick = '';
+      }
       box.querySelectorAll('[data-cl-deck]').forEach((b) => {
         const on = b.dataset.clDeck === pick;
         b.classList.toggle('on', on);
@@ -198,8 +227,9 @@
         if (!dup) n++;
       });
       const ok = box.querySelector('[data-cl-ok]');
-      ok.textContent = n ? `카드 ${n}장 추가` : '모두 이미 있는 카드예요';
-      ok.disabled = !n;
+      const noFolderName = useFolders && fpick === 'new' && !clean(box.querySelector('.cl-fname-in').value, LIMIT.folder);
+      ok.textContent = noFolderName ? '새 폴더 이름을 적어 주세요' : n ? `카드 ${n}장 추가` : '모두 이미 있는 카드예요';
+      ok.disabled = !n || noFolderName;
       const dupN = data.cards.length - n;
       let hint = box.querySelector('.cl-dup');
       if (!hint) { hint = document.createElement('p'); hint.className = 'cl-dup small'; box.querySelector('.cl-foot').before(hint); }
@@ -210,17 +240,24 @@
     const result = root.UI.openSheet({
       title: `카드 ${data.cards.length}장을 추가할까요?`, body, cls: 'ui-cardlink', focusSel: '[data-cl-ok]',
       onClick: (e, close) => {
+        const fo = e.target.closest('[data-cl-folder]');
+        if (fo) { fpick = fo.dataset.clFolder; paint(); if (fpick === 'new') box.querySelector('.cl-fname-in').focus(); return; }
         const d = e.target.closest('[data-cl-deck]');
         if (d) { pick = d.dataset.clDeck; paint(); if (!pick) box.querySelector('.cl-name-in').focus(); return; }
         if (e.target.closest('[data-cl-cancel]')) return close(null);
         const ok = e.target.closest('[data-cl-ok]');
-        if (ok && !ok.disabled) close({ deckId: pick, name: clean(box.querySelector('.cl-name-in').value, LIMIT.deck) || name0 });
+        if (ok && !ok.disabled) {
+          const choice = { deckId: pick, name: clean(box.querySelector('.cl-name-in').value, LIMIT.deck) || name0 };
+          if (useFolders) { if (fpick === 'new') choice.newFolder = clean(box.querySelector('.cl-fname-in').value, LIMIT.folder); else choice.folderId = fpick; }
+          close(choice);
+        }
       },
       onKey: (e) => {
         if (e.key === 'Enter' && e.target && e.target.classList && e.target.classList.contains('cl-name-in') && !e.isComposing) { e.preventDefault(); box.querySelector('[data-cl-ok]').click(); }
       },
     });
     box = document.querySelector('.ui-back:not(.out) .ui-cardlink');
+    if (useFolders) box.querySelector('.cl-fname-in').addEventListener('input', paint);
     paint();
     return result;
   }
@@ -238,11 +275,20 @@
     const { store, uid, now } = root.App;
     const t = now();
     const added = [];
-    let deckId = null, deckName = '', madeDeck = false;
+    let deckId = null, deckName = '', madeDeck = false, madeFolder = null;
+    const Fo = root.Folders;
     store.update((st) => {
       let d = choice.deckId ? st.decks.find((x) => x.id === choice.deckId) : null;
       if (!d) { // 새 덱 (고른 덱이 그사이 다른 기기에서 지워졌으면 같은 이름으로 다시 만든다)
         d = { id: uid(), name: (choice.deckId && choice.deckName) || choice.name, createdAt: t };
+        // 폴더 (js/folders.js): 고른 폴더, 또는 새 폴더 (같은 이름 폴더가 그사이 생겼으면 거기에)
+        let fid = Fo && choice.folderId && Fo.byId(st, choice.folderId) ? choice.folderId : '';
+        if (!fid && Fo && choice.newFolder) {
+          const ex = Fo.byName(st, choice.newFolder);
+          if (ex) fid = ex.id;
+          else { if (!Array.isArray(st.folders)) st.folders = []; fid = madeFolder = uid(); st.folders.push({ id: fid, name: Fo.clean(choice.newFolder), createdAt: t }); }
+        }
+        if (fid) d.folderId = fid;
         st.decks.push(d);
         madeDeck = true;
       }
@@ -265,6 +311,7 @@
         store.update((st) => {
           st.cards = st.cards.filter((c) => !ids.has(c.id));
           if (madeDeck && !st.cards.some((c) => c.deckId === deckId)) st.decks = st.decks.filter((x) => x.id !== deckId);
+          if (madeFolder && !st.decks.some((d) => d.folderId === madeFolder)) st.folders = (st.folders || []).filter((f) => f.id !== madeFolder);
         });
         if (madeDeck && root.App.openDeck && !stay) root.App.openDeck(null);
         root.App.toast(stay ? '담은 카드를 뺐어요' : '가져온 카드를 뺐어요');
