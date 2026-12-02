@@ -284,6 +284,61 @@ const SW = 'studypromotion.stopwatch';
   assert(r[r.length - 1].hour === 3 && i2 > i23 && r[i23].segs.length === 1 && r[i2].segs.length === 1 && near(r[i2].segs[0].width, 50), '어제 시간표(새벽 3시 줄까지)의 23시와 그 뒤 새벽 2시 줄');
   await page.context().close();
 
+  /* ===== 6) 분 칸에 채워진 00은 누르면 빈칸 (4.7.2) ===== */
+  page = await open();
+  await page.goto(base + '#timetable');
+  await page.waitForFunction(() => window.App && window.Timetable && App.view === 'timetable');
+  bar = await (await page.$('[data-tt-row="9"] .tt-bar')).boundingBox();
+  await page.touchscreen.tap(bar.x + 5, bar.y + bar.height / 2); // 9시 줄 첫 칸 → 9:00 ~ 10:00
+  await page.waitForSelector('#log-dlg:not([hidden])');
+  const clock4 = async () => [await page.inputValue('#log-sh'), await page.inputValue('#log-sm'), await page.inputValue('#log-eh'), await page.inputValue('#log-em')].join(':');
+  assert(await clock4() === '9:00:10:00', '정각 칸을 누르면 분 칸에 00: ' + await clock4());
+  await page.tap('#log-sm');
+  assert(await page.evaluate(() => document.activeElement.id) === 'log-sm' && await page.inputValue('#log-sm') === '', '00인 분 칸을 누르면 빈칸');
+  assert(await page.textContent('#log-sum') === '9:00 ~ 10:00 · 1시간', '빈칸이어도 0분으로 계산: ' + await page.textContent('#log-sum'));
+  await page.keyboard.type('30');
+  assert(await page.inputValue('#log-sm') === '30' && await page.textContent('#log-sum') === '9:30 ~ 10:00 · 30분', '지우지 않고 바로 30을 적음: ' + await page.textContent('#log-sum'));
+  await page.tap('#log-em');
+  assert(await page.inputValue('#log-em') === '', '끝 분 칸의 00도 누르면 빈칸');
+  await page.tap('#log-title');
+  assert(await page.inputValue('#log-em') === '00' && await page.textContent('#log-sum') === '9:30 ~ 10:00 · 30분', '아무것도 안 적고 나가면 다시 00');
+  await page.tap('#log-sm');
+  assert(await page.inputValue('#log-sm') === '30', '00이 아닌 분 칸은 눌러도 그대로');
+  await page.tap('#log-sh');
+  assert(await page.inputValue('#log-sh') === '9', '시 칸은 눌러도 그대로');
+  await page.tap('#log-em');
+  await page.keyboard.type('01');
+  assert(await page.inputValue('#log-em') === '01' && await page.textContent('#log-sum') === '9:30 ~ 10:01 · 31분' && await page.evaluate(() => document.getElementById('log-form').checkValidity()), '01처럼 1분 단위도 그대로 (v3.1.1): ' + await page.textContent('#log-sum'));
+  await page.tap('#log-form button[type="submit"]');
+  await page.waitForTimeout(200);
+  st = await state(page);
+  man = st.sessions.filter((s) => s.manual);
+  assert(await page.isHidden('#log-dlg') && man.length === 1 && man[0].minutes === 31 && man[0].startAt === await at(page, 0, 9, 30) && man[0].endedAt === await at(page, 0, 10, 1), '9:30 ~ 10:01 31분으로 기록');
+  // 비운 채 바로 기록해도 0분으로 읽어 그대로 기록된다
+  bar = await (await page.$('[data-tt-row="13"] .tt-bar')).boundingBox();
+  await page.touchscreen.tap(bar.x + 5, bar.y + bar.height / 2);
+  await page.waitForSelector('#log-dlg:not([hidden])');
+  await page.tap('#log-em');
+  assert(await page.inputValue('#log-em') === '', '빈칸으로');
+  await page.keyboard.press('Enter');
+  await page.waitForTimeout(200);
+  st = await state(page);
+  man = st.sessions.filter((s) => s.manual);
+  assert(await page.isHidden('#log-dlg') && man.length === 2 && man[1].minutes === 60 && man[1].startAt === await at(page, 0, 13, 0) && man[1].endedAt === await at(page, 0, 14, 0), '빈칸 그대로 기록하면 13:00 ~ 14:00 (빈칸 = 0분)');
+  // 기록 창(이미 있는 기록)에서 00을 눌렀다 나가도 시각을 바꾼 것으로 보지 않는다
+  bar = await (await page.$('[data-tt-row="13"] .tt-bar')).boundingBox();
+  await page.touchscreen.tap(bar.x + 5, bar.y + bar.height / 2);
+  await page.waitForSelector('#log-dlg:not([hidden])');
+  assert(await page.textContent('#log-title') === '공부 기록' && await clock4() === '13:00:14:00', '칠해진 칸을 누르면 그 기록 창');
+  await page.tap('#log-sm');
+  assert(await page.inputValue('#log-sm') === '', '기록 창에서도 00을 누르면 빈칸');
+  await page.tap('#log-ok');
+  await page.waitForTimeout(200);
+  st = await state(page);
+  man = st.sessions.filter((s) => s.manual);
+  assert(await page.isHidden('#log-dlg') && await page.isHidden('#ask') && man.length === 2 && man[1].startAt === await at(page, 0, 13, 0) && man[1].endedAt === await at(page, 0, 14, 0), '저장해도 기록 시각 그대로');
+  await page.context().close();
+
   assert(!errors.length, '콘솔 오류 없음' + (errors.length ? ': ' + errors.join(' / ') : ''));
   await browser.close();
   server.close();
