@@ -87,6 +87,80 @@ test('지시문: 앱 정보는 필요할 때만 붙이고, 지난 대화는 여�
   assert.ok(!/delete|remove|지우는 동작은 있다/.test(app[0].content));
   assert.deepStrictEqual(ask[ask.length - 1], { role: 'user', content: 'hola 뜻' });
 });
+test('지시문: 세컨드는 자기 이름과 이름의 뜻, 앱 이름의 뜻을 안다 (4.7.3)', () => {
+  const ctx = AI.buildContext(sample(), NOW);
+  // 이름을 묻는 말은 앱 정보 없이 짧은 지시문으로 가므로, 어느 지시문에도 이름이 있어야 한다
+  assert.ok(!AI.needsApp('니 이름이 뭐야?') && !AI.needsApp('니 이름의 유래는 뭐야'));
+  const variants = [AI.messages('니 이름이 뭐야?', ctx, [], false), AI.messages('할 일 추가', ctx, [], true), AI.messages('이거 해석해 줘', ctx, [], false, { photo: true })];
+  for (const m of variants) {
+    const sys = m[0].content;
+    assert.match(sys, /^너의 이름은 '세컨드'다\. 공부 앱 '스터디 프로모션' 안의 AI 도우미/, '맨 앞에서 이름을 알려 줌');
+    assert.match(sys, /체스 선수 곁에서 수를 같이 연구하는 조력자를 세컨드라고 한다/, '대화 창 첫 인사와 같은 이름의 뜻');
+    assert.match(sys, /폰이 .*퀸으로 바뀐다\. 이것을 프로모션\(승급\)이라고 한다/, '앱 소개의 ‘이름에 담긴 뜻’과 같은 앱 이름의 뜻');
+    assert.match(sys, /다른 뜻을 지어내지 않는다/);
+    assert.match(sys, /스터디 프로모션은 남민재가 기획·디자인·제작했다/, '만든 사람');
+  }
+});
+// 앱 소개 화면의 사용설명서를 흉내 낸 것 (실제로는 js/ai.js readManual이 화면에서 읽는다)
+const MANUAL = {
+  tabs: ['홈', '범위', '플래너', '타이머', '복습', '통계', '그룹'],
+  version: '4.7.3',
+  sections: [
+    { title: '처음 시작하기 (3분이면 충분해요)', text: '- 범위 탭에서 시험 이름과 날짜를 적어요.' },
+    { title: '홈', text: '오늘 공부한 시간을 보여 줘요.' },
+    { title: '스터디 플래너', text: '- 할 일: ＋ 할 일 추가에서 과목, 날짜를 정해요.' },
+    { title: '타이머·스톱워치와 폰 잠금 모드', text: '- 스톱워치: 과목을 눌러 공부 시간을 재요. ' + '가'.repeat(5000) },
+    { title: '복습 (플래시카드)', text: '덱 폴더: 덱이 많으면 폴더로 묶어요.' },
+    { title: '그룹 스터디', text: '- 만들기·초대: 그룹 탭에서 그룹 만들기를 눌러요.' },
+    { title: '기능과 탭 편집', text: '- 순서 바꾸기: 줄을 꾹 눌러 끌어요.' },
+    { title: '시험 일차·과목', text: '- 시험 일차: 시험마다 일차를 넣어요.' },
+  ],
+  tips: '- 끝낸 범위는 바로 체크하세요.',
+  news: { ver: '4.7.3', date: '2026년 12월 4일', text: '- 세컨드가 자기 이름을 알아요' },
+};
+const heads = (s) => s.split('\n').filter((l) => l.startsWith('## ')).map((l) => l.slice(3));
+test('앱 쓰는 법을 묻는 말만 가린다 (언어 질문에는 사용설명서를 붙이지 않는다) (4.7.3)', () => {
+  for (const t of ['그룹은 어떻게 만들어?', '이 앱으로 뭐 할 수 있어?', '최근 업데이트 뭐야?', '타이머 기록이 왜 안 남아?', '탭 순서 바꾸는 법 알려줘', '덱을 폴더로 어떻게 묶어?', '앱 사용법 알려줘', '타임테이블이 뭐야?']) assert.ok(AI.aboutApp(t), t);
+  for (const t of ['hola 뜻이 뭐야?', 'echar de menos 어떻게 해석해?', 'estar 쓰는 법 알려줘', '접속법은 언제 써?', '오늘 할 일 뭐야?', '내일 수학 할 일 추가해 줘']) assert.ok(!AI.aboutApp(t), t);
+});
+test('사용설명서에서 질문과 관계있는 칸만 고른다 (4.7.3)', () => {
+  assert.deepStrictEqual(heads(AI.appInfo('그룹은 어떻게 만들어?', MANUAL)), ['그룹 스터디']);
+  assert.deepStrictEqual(heads(AI.appInfo('덱을 폴더로 어떻게 묶어?', MANUAL)), ['복습 (플래시카드)']);
+  assert.deepStrictEqual(heads(AI.appInfo('탭 순서 바꾸는 법 알려줘', MANUAL)), ['기능과 탭 편집']);
+  assert.deepStrictEqual(heads(AI.appInfo('이 앱으로 뭐 할 수 있어?', MANUAL)), ['처음 시작하기 (3분이면 충분해요)', '잘 쓰는 법'], '무엇을 하는 앱인지 물으면 처음 시작하기와 잘 쓰는 법');
+  assert.deepStrictEqual(heads(AI.appInfo('시험 일차는 어떻게 넣어?', MANUAL)), ['시험 일차·과목'], '정해 둔 낱말이 없는 새 칸은 제목 낱말로 고른다');
+  const news = AI.appInfo('최근 업데이트 뭐야?', MANUAL);
+  assert.match(news, /## 최근 업데이트 \(버전 4\.7\.3, 2026년 12월 4일\)\n- 세컨드가 자기 이름을 알아요/);
+  // 머리: 지어내지 않기, 탭, 차례, 버전
+  const g = AI.appInfo('그룹은 어떻게 만들어?', MANUAL);
+  assert.match(g, /^\[앱 사용설명서\].*지어내지 않는다/);
+  assert.match(g, /아래 탭: 홈 · 범위 · 플래너 · 타이머 · 복습 · 통계 · 그룹\./);
+  assert.match(g, /사용설명서 차례: 처음 시작하기 .* \/ 시험 일차·과목\. 지금 앱 버전 4\.7\.3/);
+  // 긴 칸은 INFO_MAX자를 넘지 않게 자른다
+  const t = AI.appInfo('스톱워치 어떻게 써?', MANUAL);
+  assert.ok(heads(t)[0] === '타이머·스톱워치와 폰 잠금 모드' && t.length <= AI.INFO_MAX && t.endsWith('…'), '길이 ' + t.length);
+  // 앱 이야기가 아니면 붙이지 않고, 사용설명서를 못 읽었으면 붙이지 않는다
+  assert.strictEqual(AI.appInfo('hola 뜻이 뭐야?', MANUAL), '');
+  assert.strictEqual(AI.appInfo('그룹은 어떻게 만들어?', null), '');
+  assert.strictEqual(AI.appInfo('그룹은 어떻게 만들어?', { sections: [] }), '');
+  // 앞 질문에 이어 묻는 짧은 말만 이어서 본다
+  assert.deepStrictEqual(heads(AI.appInfo('그럼 초대는?', MANUAL, '그룹은 어떻게 만들어?')), ['그룹 스터디']);
+  assert.strictEqual(AI.appInfo('hola 뜻이 뭐야?', MANUAL, '그룹은 어떻게 만들어?'), '', '앞이 앱 이야기여도 다른 질문이면 붙이지 않음');
+});
+test('지시문: 앱 쓰는 법을 물을 때만 사용설명서를 붙이고, 서버가 받는 길이를 넘지 않는다 (4.7.3)', () => {
+  const ctx = AI.buildContext(sample(), NOW);
+  const ask = AI.messages('그룹은 어떻게 만들어?', ctx, [], false, { manual: MANUAL });
+  assert.match(ask[0].content, /\n\n\[앱 사용설명서\][\s\S]*## 그룹 스터디/);
+  assert.ok(!AI.messages('hola 뜻이 뭐야?', ctx, [], false, { manual: MANUAL })[0].content.includes('[앱 사용설명서]'));
+  assert.ok(!AI.messages('그룹은 어떻게 만들어?', ctx, [], false)[0].content.includes('[앱 사용설명서]'), '사용설명서를 안 넘기면 예전 그대로');
+  const follow = AI.messages('그럼 초대는?', ctx, [{ role: 'user', text: '그룹은 어떻게 만들어?' }, { role: 'assistant', text: '그룹 탭에서요.' }], false, { manual: MANUAL });
+  assert.match(follow[0].content, /## 그룹 스터디/, '바로 앞 질문에 이어서');
+  // 지난 대화가 길어도 모두 합쳐 서버가 받는 길이(24000자) 안
+  const long = Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', text: '말'.repeat(1200) }));
+  const big = AI.messages('스톱워치 어떻게 써?', ctx, long, true, { manual: MANUAL });
+  const total = big.reduce((n, m) => n + m.content.length, 0);
+  assert.ok(total <= 23000, '모두 ' + total + '자');
+});
 
 /* ---------- 답 읽기 ---------- */
 test('답에서 글과 동작 목록을 나눈다', () => {
