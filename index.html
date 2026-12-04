@@ -868,9 +868,16 @@
 
       <div class="panel" id="news-panel">
         <h2>업데이트 소식</h2>
-        <p class="muted small ver-help">버전을 누르면 그때 달라진 점이 나와요.</p>
-        <div class="ver-tabs" id="ver-tabs" role="tablist" aria-label="버전 고르기"></div>
-        <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날) -->
+        <p class="muted small ver-help">큰 버전을 고르고, 버전을 누르면 그때 달라진 점이 나와요.</p>
+        <!-- 큰 버전(앞자리)이 바뀐 까닭. 고른 큰 버전 탭 아래에 나온다. 앞자리가 새로 바뀌면 여기에 한 줄 더 넣는다 (b = 제목, 나머지 = 설명) -->
+        <ul id="ver-majors" hidden>
+          <li data-major="4"><b>그룹 스터디가 나와서 버전 4가 됐어요</b>친구들과 그룹을 만들어 서로의 공부 시간·순위·출석표를 보고, 목표를 함께 정하고 응원해요</li>
+          <li data-major="3"><b>세컨드가 나와서 버전 3이 됐어요</b>앱 안의 AI 도우미 세컨드에게 모르는 표현을 묻고, 말로 할 일·일정·공부 기록을 바꿔요</li>
+          <li data-major="2"><b>모두의 앱이 되면서 버전 2가 됐어요</b>만든 사람 혼자 쓰던 앱이 처음으로 문을 열었어요. 이때부터 누구나 들어와 한 칸씩 전진하기 시작했어요</li>
+        </ul>
+        <!-- 큰 버전 탭(앞자리 4·3·2)과 그 큰 버전의 버전 칩을 js/app.js가 여기에 만든다 -->
+        <div class="ver-groups" id="ver-tabs"></div>
+        <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날). 앞자리가 새로 바뀌면 큰 버전 탭도 저절로 하나 생긴다 -->
         <div id="about-news">
           <section class="ver" data-ver="4.7" data-date="2026년 11월 30일">
             <ul class="news">
