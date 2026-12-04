@@ -309,7 +309,7 @@ const SW = 'studypromotion.stopwatch';
   assert(/버전 4\.7\.1/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '4.7.1' && /버전 4\.7\.1 · 2026년 11월 30일 업데이트/.test(sh[0].when) && /아이폰에서 사라지던 공부 기록/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.7.1 소식: 아이폰 기록 고침 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '4.7.1' && /버전 4\.7\.1 · 2026년 12월 4일 업데이트/.test(sh[0].when) && /아이폰에서 사라지던 공부 기록/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.7.1 소식: 아이폰 기록 고침 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-tab="4.7"]');
   sh = await shown();
   assert(sh.length === 1 && sh[0].v === '4.7' && /버전 4\.7 · 2026년 11월 30일 업데이트/.test(sh[0].when) && /덱 폴더/.test(await page.textContent('#about-news .ver:not([hidden])')) && /폴더째 복습/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.7 소식: 덱 폴더 ' + sh[0].when);
