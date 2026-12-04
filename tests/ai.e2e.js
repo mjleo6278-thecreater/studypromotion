@@ -271,6 +271,21 @@ const server = http.createServer((req, res) => {
   assert(await page.isHidden('#ai-new') && await page.isVisible('#ai-close') && await page.evaluate(() => document.activeElement && document.activeElement.classList.contains('ai-sheet')), '대화가 비면 새 대화 단추가 숨고 초점은 창으로');
   await say(page, 'hola 뜻', '안녕이라는 뜻이에요.');
   assert(await page.isVisible('#ai-new'), '말을 보내면 새 대화 단추가 다시 보임');
+  // v4.7.3: 앱 쓰는 법을 물으면 앱 소개 화면의 사용설명서에서 관계있는 칸만 읽어 붙인다 (언어 질문에는 안 붙임)
+  calls = await page.evaluate(() => window.__calls);
+  let sysQ = calls[calls.length - 1][0].content;
+  assert(/^너의 이름은 '세컨드'다/.test(sysQ) && !sysQ.includes('[앱 사용설명서]'), '언어 질문: 이름은 알고 사용설명서는 안 붙임');
+  await say(page, '그룹은 어떻게 만들어?', '그룹 탭에서 그룹 만들기를 눌러요.');
+  calls = await page.evaluate(() => window.__calls);
+  sysQ = calls[calls.length - 1][0].content;
+  const manualAt = sysQ.indexOf('[앱 사용설명서]');
+  const info = manualAt < 0 ? '' : sysQ.slice(manualAt);
+  const realGroup = await page.evaluate(() => [...document.querySelectorAll('.manual details')].find((d) => /그룹/.test(d.querySelector('summary').textContent)).querySelector('li').textContent.replace(/\s+/g, ' ').trim().slice(0, 30));
+  assert(info.includes('## 그룹 스터디') && info.includes(realGroup) && !info.includes('## 복습') && /아래 탭: 홈 · 범위 · 플래너 · 타이머 · 복습 · 통계 · 그룹\./.test(info) && info.includes('지금 앱 버전 ' + await page.evaluate(() => App.version)) && info.length <= await page.evaluate(() => AICore.INFO_MAX), '앱 쓰는 법 질문: 화면의 사용설명서에서 그룹 칸만 붙임 (' + info.length + '자)');
+  assert(!/<svg|<li|<b>/.test(info) && /\n- 만들기·초대: /.test(info), '태그 없이 글로, 항목은 줄마다 "- "');
+  await say(page, '최근 업데이트 뭐야?', '세컨드가 이름을 알게 됐어요.');
+  calls = await page.evaluate(() => window.__calls);
+  assert(new RegExp('## 최근 업데이트 \\(버전 ' + (await page.evaluate(() => App.version)).replace(/\./g, '\\.')).test(calls[calls.length - 1][0].content), '업데이트를 물으면 이번 버전 소식을 붙임');
   // 손가락으로 누르면 '마우스를 올린 표시'를 쓰지 않는다 (태블릿에서 누른 단추에 표시가 남던 문제)
   assert(await page.evaluate(() => document.documentElement.classList.contains('touch')), '손가락으로 누르면 html에 touch 표시');
   const hoverRules = await page.evaluate(() => [...document.styleSheets].flatMap((sh) => { try { return [...sh.cssRules]; } catch (e) { return []; } })

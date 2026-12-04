@@ -198,3 +198,20 @@ test('앞으로 볼 시험(upcoming): 여러 날 시험은 오늘 본 일차를 
   const single = make(false);
   assert.strictEqual(P.nextExam([single.exam], '2026-12-03', single.topics, true).days, 0, '하루짜리는 시험 날 당일도');
 });
+
+test('세컨드: 시험 일차를 어떻게 넣는지 물으면 사용설명서의 범위 칸을 붙임', () => {
+  const AI = require('../js/aicore.js');
+  const M = {
+    tabs: ['홈', '범위'],
+    version: '4.8',
+    sections: [
+      { title: '처음 시작하기 (3분이면 충분해요)', text: '- 범위 탭에서 시험 이름과 날짜를 적어요.' },
+      { title: '홈', text: '오늘 공부한 시간을 보여 줘요.' },
+      { title: '범위 — 목록과 보드', text: '- 여러 날에 나눠 보는 시험: 일차마다 날짜와 과목을 넣어요. 본 과목은 끝난 시험에 접혀요.' },
+    ],
+  };
+  const heads = (s) => s.split('\n').filter((l) => l.startsWith('## ')).map((l) => l.slice(3));
+  assert.strictEqual(heads(AI.appInfo('시험을 여러 날에 나눠 보는데 일차는 어떻게 넣어?', M))[0], '범위 — 목록과 보드');
+  assert.strictEqual(heads(AI.appInfo('끝난 시험은 어디 있어?', M))[0], '범위 — 목록과 보드');
+  assert.strictEqual(AI.appInfo('일차함수 그래프 어떻게 그려?', M), '', '수학 일차함수 질문에는 붙이지 않음');
+});
