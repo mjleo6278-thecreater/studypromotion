@@ -87,6 +87,19 @@ test('지시문: 앱 정보는 필요할 때만 붙이고, 지난 대화는 여�
   assert.ok(!/delete|remove|지우는 동작은 있다/.test(app[0].content));
   assert.deepStrictEqual(ask[ask.length - 1], { role: 'user', content: 'hola 뜻' });
 });
+test('지시문: 세컨드는 자기 이름과 이름의 뜻, 앱 이름의 뜻을 안다 (4.7.3)', () => {
+  const ctx = AI.buildContext(sample(), NOW);
+  // 이름을 묻는 말은 앱 정보 없이 짧은 지시문으로 가므로, 어느 지시문에도 이름이 있어야 한다
+  assert.ok(!AI.needsApp('니 이름이 뭐야?') && !AI.needsApp('니 이름의 유래는 뭐야'));
+  const variants = [AI.messages('니 이름이 뭐야?', ctx, [], false), AI.messages('할 일 추가', ctx, [], true), AI.messages('이거 해석해 줘', ctx, [], false, { photo: true })];
+  for (const m of variants) {
+    const sys = m[0].content;
+    assert.match(sys, /^너의 이름은 '세컨드'다\. 공부 앱 '스터디 프로모션' 안의 AI 도우미/, '맨 앞에서 이름을 알려 줌');
+    assert.match(sys, /체스 선수 곁에서 수를 같이 연구하는 조력자를 세컨드라고 한다/, '대화 창 첫 인사와 같은 이름의 뜻');
+    assert.match(sys, /폰이 .*퀸으로 바뀐다\. 이것을 프로모션\(승급\)이라고 한다/, '앱 소개의 ‘이름에 담긴 뜻’과 같은 앱 이름의 뜻');
+    assert.match(sys, /다른 뜻을 지어내지 않는다/);
+  }
+});
 
 /* ---------- 답 읽기 ---------- */
 test('답에서 글과 동작 목록을 나눈다', () => {
