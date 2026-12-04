@@ -612,6 +612,42 @@
     }).filter((m) => m.text);
   }
 
+  // 앱 소개 화면의 사용설명서를 글로 읽는다. 앱 쓰는 법을 물으면 Core.appInfo가 여기서 관계있는 칸만 골라 보낸다 (v4.7.3)
+  //  사용설명서는 버전마다 바뀌므로 따로 적어 두지 않고 화면에서 읽는다. 탭은 지금 보이는 것만 놓인 차례대로
+  const ICON_WORD = { 'i-timer': '⏱', 'i-play': '▶', 'i-undo': '↶', 'i-cal': '📅', 'i-link': '🔗' };
+  let manualText = null;
+  function blockText(el) {
+    const c = el.cloneNode(true);
+    c.querySelectorAll('summary, form, button, input, script').forEach((x) => x.remove());
+    c.querySelectorAll('svg').forEach((x) => {
+      const u = x.querySelector('use'), id = u ? (u.getAttribute('href') || '').replace('#', '') : '';
+      x.replaceWith(document.createTextNode(ICON_WORD[id] || ''));
+    });
+    c.querySelectorAll('li').forEach((x) => x.prepend(document.createTextNode('\n- ')));
+    c.querySelectorAll('p, blockquote').forEach((x) => x.prepend(document.createTextNode('\n')));
+    return c.textContent.replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{2,}/g, '\n').trim();
+  }
+  function readManual() {
+    try {
+      if (!manualText) {
+        const sections = [...document.querySelectorAll('.manual details')].map((d) => ({ title: ((d.querySelector('summary') || {}).textContent || '').trim(), text: blockText(d) }));
+        const egg = document.querySelector('#egg');
+        if (egg) sections.push({ title: '이스터에그', text: blockText(egg).replace(/^이스터에그\s*\S*\s*/, '') + '\n(앱 소개 맨 아래 칸. 비밀 단어는 세컨드도 모른다)' });
+        const tips = document.querySelector('.routine');
+        const ver = document.querySelector('#about-news .ver');
+        manualText = {
+          sections: sections.filter((s) => s.title && s.text),
+          tips: tips ? blockText(tips) : '',
+          news: ver ? { ver: ver.dataset.ver || '', date: ver.dataset.date || '', text: blockText(ver) } : null,
+        };
+      }
+      const tabs = [...document.querySelectorAll('nav.tabs .tab')].filter((t) => !t.hidden && getComputedStyle(t).display !== 'none')
+        .sort((a, b) => (parseInt(getComputedStyle(a).order, 10) || 0) - (parseInt(getComputedStyle(b).order, 10) || 0))
+        .map((t) => t.textContent.trim()).filter(Boolean);
+      return Object.assign({}, manualText, { tabs, version: App.version || '' });
+    } catch (e) { return null; }
+  }
+
   // photo: { full, thumb } 이번 질문에 붙이는 사진 (없으면 글만)
   async function send(text, photo) {
     const p = provider();
@@ -647,8 +683,9 @@
     try {
       // 앱 정보가 필요 없어 보이는 말은 짧게 보낸다. AI가 '앱 정보가 필요하다'고 답하면 그때 붙여서 다시 보낸다
       // 사진은 이번 질문(마지막 말)에만 붙인다: [사진, 글]
+      const manual = readManual();
       const build = (app) => {
-        const list = Core.messages(text, ctx, hist, app, { photo: !!photo });
+        const list = Core.messages(text, ctx, hist, app, { photo: !!photo, manual });
         if (photo) { const q = list[list.length - 1]; q.content = [{ type: 'image_url', image_url: { url: photo.full } }, { type: 'text', text: q.content }]; }
         return list;
       };
