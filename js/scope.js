@@ -148,27 +148,35 @@
    * 아직 공부할 내용을 안 적은 빈 과목은 고르지 않는다 (과목 통째로 체크하게 되므로).
    * 반환: [{ id, cardId, left }]  left = 그 항목의 남은 시간(분, 시간을 안 적었으면 0)
    */
-  function suggestToday(nodes, examId, quotaMin, max) {
+  //  opts.cards: 이 과목 카드만 이 순서로 (여러 날 시험: 안 본 과목, 시험 가까운 순)
+  //  opts.quotas: { cardId: 분 } 과목마다 오늘 몫. 0이면 그 과목은 건너뛰고, 없으면 한 개만
+  function suggestToday(nodes, examId, quotaMin, max, opts) {
     const index = indexByParent(nodes);
     max = max || 5;
-    const queues = kids(index, 'root:' + examId).filter((c) => c.kind !== 'note').map((c) => {
+    let roots = kids(index, 'root:' + examId).filter((c) => c.kind !== 'note');
+    if (opts && opts.cards) roots = opts.cards.map((id) => roots.find((c) => c.id === id)).filter(Boolean);
+    const quotas = opts && opts.quotas;
+    const queues = roots.map((c) => {
       const list = [];
       (function walk(n) {
         const ks = kids(index, n.id);
         if (!ks.length) { if (n !== c && leafPct(n) < 100) list.push(n); return; }
         ks.forEach(walk);
       })(c);
-      return { card: c, list };
+      const quota = quotas ? (quotas[c.id] == null ? null : +quotas[c.id] || 0) : null;
+      return { card: c, list, quota, got: 0, full: !!quotas && quota === 0 };
     }).filter((q) => q.list.length);
     const out = [];
     let sum = 0;
-    while (out.length < max && queues.some((q) => q.list.length)) {
+    while (out.length < max && queues.some((q) => q.list.length && !q.full)) {
       for (const q of queues) {
-        if (!q.list.length) continue;
+        if (!q.list.length || q.full) continue;
         const n = q.list.shift();
         const left = +n.est > 0 ? Math.round((+n.est * (100 - leafPct(n))) / 100) : 0;
         out.push({ id: n.id, cardId: q.card.id, left });
         sum += left;
+        q.got += left;
+        if (quotas && (q.quota === null || q.got >= q.quota)) q.full = true;
         if (out.length >= max || (quotaMin > 0 && sum >= quotaMin)) return out;
       }
     }
@@ -183,6 +191,192 @@
     if (!exam.planStart) { exam.planStart = today; changed = true; }
     if (!exam.paceSnap || exam.paceSnap.day !== today) { exam.paceSnap = { day: today, left: prog.timeLeft }; changed = true; }
     return changed;
+  }
+
+  /* ---------- 여러 날에 나눠 보는 시험 (4.8) ----------
+   * exam.multi = true 이면 과목 카드(최상위 항목)마다 card.examDate = 그 과목을 보는 날('YYYY-MM-DD').
+   *  exam.date는 마지막 날 (옛 버전 앱이 열어도 마지막 날까지는 시험이 안 끝난 것으로 보이게).
+   *  날짜를 안 정한 과목은 마지막 날(exam.date)로 친다. 일차 번호는 날짜 순서대로 1일차, 2일차 …
+   * 여러 날 시험은 시험을 본 날부터 그 과목을 '끝난 과목'으로 본다 (오늘 할 양·남은 시간·진행률·오늘 할 범위에서 빠짐).
+   * 하루짜리 시험은 예전 그대로 (시험 날 다음 날부터 끝).
+   */
+  const isKey = (k) => typeof k === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(k);
+
+  function subjectCards(nodes, examId, index) {
+    index = index || indexByParent(nodes);
+    return kids(index, 'root:' + examId).filter((c) => c.kind !== 'note');
+  }
+
+  // 그 과목 카드를 보는 날 (없으면 null)
+  function cardDate(exam, card) {
+    if (!exam) return null;
+    if (exam.multi && card && isKey(card.examDate)) return card.examDate;
+    return isKey(exam.date) ? exam.date : null;
+  }
+
+  // 일차 목록 [{ n, date, cards }] (날짜 순). 하루짜리 시험은 날짜가 있으면 한 줄
+  function examDays(exam, nodes, index) {
+    if (!exam) return [];
+    const cards = subjectCards(nodes, exam.id, index);
+    if (!exam.multi) return isKey(exam.date) ? [{ n: 1, date: exam.date, cards }] : [];
+    const map = new Map();
+    cards.forEach((c) => {
+      const d = cardDate(exam, c);
+      if (!d) return;
+      if (!map.has(d)) map.set(d, []);
+      map.get(d).push(c);
+    });
+    return [...map.keys()].sort().map((d, i) => ({ n: i + 1, date: d, cards: map.get(d) }));
+  }
+
+  // 오늘(today: 'YYYY-MM-DD') 기준 시험 상태
+  //  open: 아직 안 본 과목 카드 id / next: 다음에 볼 날(여러 날 시험은 오늘 이후, 하루짜리는 오늘 포함) / todayDay: 오늘이 시험 날이면 그 일차
+  //  over: 마지막 날이 지났음 / closed: 끝난 과목이 있는지(여러 날 시험만)
+  function examState(exam, nodes, today, index) {
+    index = index || indexByParent(nodes);
+    const multi = !!(exam && exam.multi);
+    const days = examDays(exam, nodes, index);
+    const cards = exam ? subjectCards(nodes, exam.id, index) : [];
+    const shut = (d) => !!d && (multi ? d <= today : d < today);
+    const open = new Set(cards.filter((c) => !shut(cardDate(exam, c))).map((c) => c.id));
+    const last = days.length ? days[days.length - 1].date : null;
+    return {
+      multi, days, cards, open,
+      next: days.find((d) => !shut(d.date)) || null,
+      todayDay: days.find((d) => d.date === today) || null,
+      over: !!last && last < today,
+      closed: multi && open.size < cards.length,
+      dayOf: (cardId) => days.find((d) => d.cards.some((c) => c.id === cardId)) || null,
+    };
+  }
+
+  // 'D-3' 앞에 일차를 붙인 이름 ('3일차 D-3'). 하루짜리 시험은 그냥 D-day
+  function dayLabel(exam, day, now) {
+    const dd = ddayLabel(day ? day.date : exam && exam.date, now);
+    return exam && exam.multi && day && dd ? `${day.n}일차 ${dd}` : dd;
+  }
+
+  // 시험 이름 옆에 붙이는 D-day: 여러 날 시험은 다음에 볼 일차 ('3일차 D-3'), 다 끝났으면 마지막 날 기준 (D+1)
+  function examLabel(exam, nodes, now, index) {
+    if (!exam) return '';
+    if (!exam.multi) return ddayLabel(exam.date, now);
+    const s = examState(exam, nodes, dayKeyOf(now), index);
+    if (s.next) return dayLabel(exam, s.next, now);
+    if (s.todayDay) return dayLabel(exam, s.todayDay, now); // 마지막 날 (오늘 시험)
+    return ddayLabel(exam.date, now);
+  }
+
+  // 진행률: 여러 날 시험은 아직 안 본 과목만 (다 봤거나 마지막 날이 지났으면 전체)
+  function progressOf(nodes, exam, now, index) {
+    if (!exam) return summarize([]);
+    if (!exam.multi) return examProgress(nodes, exam.id);
+    index = index || indexByParent(nodes);
+    const s = examState(exam, nodes, dayKeyOf(now), index);
+    if (s.over || !s.open.size) return examProgress(nodes, exam.id);
+    const leaves = [];
+    s.open.forEach((id) => leavesUnder(nodes, id, index).forEach((n) => leaves.push(n)));
+    return summarize(leaves);
+  }
+
+  // 시간 계획: 하루짜리 시험은 timePlan 그대로. 여러 날 시험은 안 본 과목마다 자기 시험 날까지 나눈 뒤 더한다
+  //  parts: [{ cardId, title, color, date, n, days, left, todayQuota, todayLeft }] (가까운 시험 날부터)
+  function timePlanOf(nodes, exam, now, studiedMin, index) {
+    if (!exam) return null;
+    if (!exam.multi) return timePlan(examProgress(nodes, exam.id), exam, now, studiedMin);
+    index = index || indexByParent(nodes);
+    const today = dayKeyOf(now);
+    const s = examState(exam, nodes, today, index);
+    if (s.over || !s.open.size) return null;
+    const snap = exam.paceSnap && exam.paceSnap.day === today && exam.paceSnap.by ? exam.paceSnap.by : null;
+    const parts = [];
+    s.cards.filter((c) => s.open.has(c.id)).forEach((c) => {
+      const date = cardDate(exam, c);
+      const prog = progress(nodes, c.id, index);
+      if (!date || !prog.timeTotal) return;
+      const sub = { date, planStart: exam.planStart, paceSnap: snap && snap[c.id] != null ? { day: today, left: snap[c.id] } : null };
+      const plan = timePlan(prog, sub, now, null);
+      if (!plan) return;
+      const day = s.dayOf(c.id);
+      parts.push({ cardId: c.id, title: c.title, color: c.color, date, n: day ? day.n : null, days: plan.days, plan });
+    });
+    if (!parts.length) return null;
+    parts.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+    const sum = (k) => parts.reduce((a, p) => a + (p.plan[k] || 0), 0);
+    const total = sum('total'), done = sum('done'), left = sum('left');
+    const todayQuota = sum('todayQuota'), todayChecked = sum('todayChecked'), basePerDay = sum('basePerDay');
+    const todayDone = studiedMin == null ? todayChecked : Math.min(todayChecked, Math.max(0, Math.floor(+studiedMin || 0)));
+    return {
+      multi: true,
+      days: parts[0].days, next: s.next, total, done, left,
+      pct: Math.min(left > 0 ? 99 : 100, Math.round((done / total) * 100)),
+      basePerDay, perDay: sum('perDay'),
+      todayQuota, todayDone, todayChecked,
+      todayLeft: Math.max(0, todayQuota - todayDone),
+      behind: sum('behind'),
+      extraPerDay: Math.max(0, todayQuota - basePerDay),
+      noEst: parts.reduce((a, p) => a + (p.plan.noEst || 0), 0),
+      finished: left <= 0,
+      parts: parts.map((p) => ({ cardId: p.cardId, title: p.title, color: p.color, date: p.date, n: p.n, days: p.days, left: p.plan.left, todayQuota: p.plan.todayQuota, todayLeft: p.plan.todayLeft })),
+    };
+  }
+
+  // 시간을 안 적은 시험의 하루 몇 개씩: 여러 날 시험은 과목마다 자기 시험 날까지 나눠 더한다
+  function paceOf(nodes, exam, now, index) {
+    if (!exam) return null;
+    if (!exam.multi) { const p = examProgress(nodes, exam.id); return pace(p.total - p.done, exam.date, now); }
+    index = index || indexByParent(nodes);
+    const s = examState(exam, nodes, dayKeyOf(now), index);
+    if (s.over || !s.open.size) return null;
+    let perDay = 0, days = null;
+    s.cards.filter((c) => s.open.has(c.id)).forEach((c) => {
+      const p = progress(nodes, c.id, index);
+      const pc = pace(p.total - p.done, cardDate(exam, c), now);
+      if (!pc) return;
+      perDay += pc.perDay;
+      if (days === null || pc.days < days) days = pc.days;
+    });
+    return days === null ? null : { days, perDay };
+  }
+
+  // 오늘 아침 남은 양 기록 (touchPlan과 같고, 여러 날 시험은 과목마다 남은 양도 같이). exam을 직접 수정, 바뀌었으면 true
+  function touchExam(exam, nodes, now, index) {
+    if (!exam) return false;
+    if (!exam.multi) return touchPlan(exam, examProgress(nodes, exam.id), now);
+    index = index || indexByParent(nodes);
+    const today = dayKeyOf(now);
+    const s = examState(exam, nodes, today, index);
+    const by = {};
+    let any = false, leftSum = 0;
+    s.cards.filter((c) => s.open.has(c.id)).forEach((c) => {
+      const p = progress(nodes, c.id, index);
+      if (!p.timeTotal) return;
+      by[c.id] = p.timeLeft;
+      leftSum += p.timeLeft;
+      any = true;
+    });
+    if (!any) return false;
+    let changed = false;
+    if (!exam.planStart) { exam.planStart = today; changed = true; }
+    if (!exam.paceSnap || exam.paceSnap.day !== today) { exam.paceSnap = { day: today, left: leftSum, by }; changed = true; }
+    else {
+      // 오늘 처음 생긴 과목(또는 시간을 처음 적은 과목)은 지금 남은 양을 오늘 아침 양으로
+      const prev = exam.paceSnap.by || {};
+      const add = Object.keys(by).filter((id) => prev[id] == null);
+      if (add.length) { exam.paceSnap = Object.assign({}, exam.paceSnap, { by: Object.assign({}, prev, ...add.map((id) => ({ [id]: by[id] }))) }); changed = true; }
+    }
+    return changed;
+  }
+
+  // 오늘 할 범위 추천 (여러 날 시험): 안 본 과목을 시험이 가까운 순서로, 과목마다 오늘 몫(quota)만큼
+  //  quotas: { cardId: 분 } (없으면 과목마다 한 개씩 번갈아)
+  function suggestOpen(nodes, exam, now, opts) {
+    opts = opts || {};
+    const index = indexByParent(nodes);
+    const s = examState(exam, nodes, dayKeyOf(now), index);
+    const ids = s.cards.filter((c) => s.open.has(c.id))
+      .map((c, i) => ({ id: c.id, d: cardDate(exam, c) || '9999', i }))
+      .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i)).map((x) => x.id);
+    return suggestToday(nodes, exam.id, 0, opts.max || 6, { cards: ids, quotas: opts.quotas || null });
   }
 
   // 하루 시작 시각(설정, stats.js의 setDayStart)이 되기 전의 새벽은 전날로 본다
@@ -513,6 +707,7 @@
     indent, outdent, moveTo, moveTargets,
     parseOutline, countOutline, addOutline, autoLayout, estimateHeight, bounds,
     daysUntil, ddayLabel, toOutline, pace, pawnRank,
+    subjectCards, cardDate, examDays, examState, dayLabel, examLabel, progressOf, timePlanOf, paceOf, touchExam, suggestOpen, dayKeyOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Scope = api;

@@ -309,7 +309,7 @@ const SW = 'studypromotion.stopwatch';
   assert(/버전 4\.7/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '4.7' && /버전 4\.7 · 2026년 11월 30일 업데이트/.test(sh[0].when) && /덱 폴더/.test(await page.textContent('#about-news .ver:not([hidden])')) && /폴더째 복습/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.7 소식: 덱 폴더 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '4.8' && /버전 4\.8 · 2026년 12월 5일 업데이트/.test(sh[0].when) && /여러 날에 나눠 보는 시험/.test(await page.textContent('#about-news .ver:not([hidden])')) && /다음 일차/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.8 소식: 여러 날 시험 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-tab="4.6.6"]');
   sh = await shown();
   assert(sh.length === 1 && sh[0].v === '4.6.6' && /버전 4\.6\.6 · 2026년 11월 30일 업데이트/.test(sh[0].when) && /스톱워치를 켜 둔 채 잠글지 고르기/.test(await page.textContent('#about-news .ver:not([hidden])')) && /스톱워치 끄고 폰만 잠그기/.test(await page.textContent('#about-news .ver:not([hidden])')) && /‘그대로’ 표시/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.6.6 소식: 스톱워치를 켜 둔 채 잠글지 고르기 ' + sh[0].when);
@@ -425,7 +425,7 @@ const SW = 'studypromotion.stopwatch';
   await page.tap('#toast .toast-act');
   await page.waitForTimeout(300);
   sh = await shown();
-  assert(await page.evaluate(() => App.view) === 'about' && sh.length === 1 && sh[0].v === '4.7' && await page.evaluate(() => { const r = document.querySelector('#news-panel').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), '누르면 앱 소개의 업데이트 소식(이번 버전)으로 감');
+  assert(await page.evaluate(() => App.view) === 'about' && sh.length === 1 && sh[0].v === '4.8' && await page.evaluate(() => { const r = document.querySelector('#news-panel').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), '누르면 앱 소개의 업데이트 소식(이번 버전)으로 감');
   await page.context().close();
 
   /* ===== 8) PC 화면, 어두운 화면 ===== */

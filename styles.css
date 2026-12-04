@@ -3600,3 +3600,78 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .ui-cardlink .cl-fname[hidden] { display: none; }
 .ui-cardlink .cl-fname input { width: 100%; }
 .ui-cardlink .cl-fhint { margin: -2px 12px 6px; }
+
+/* ================================================================
+   시험 일차 (4.8): 여러 날에 나눠 보는 시험
+   ================================================================ */
+/* 홈 시험 준비: 일차 목록 */
+.exam-row.xd-row { grid-template-columns: 1fr auto; row-gap: 6px; }
+.exam-row.xd-row .pawn-track, .exam-row.xd-row .exam-pct, .exam-row.xd-row .xd-sched { grid-column: 1 / -1; }
+.xd-sched { list-style: none; margin: 4px 0 0; padding: 0; border-top: 1px solid var(--line); }
+.xd-sched li { display: grid; grid-template-columns: 42px 66px 1fr auto; align-items: center; gap: 6px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; }
+.xd-sched li:last-child { border-bottom: 0; }
+.xd-sched .xd-n { font-weight: 800; }
+.xd-sched .xd-d { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xd-s { display: flex; flex-wrap: wrap; gap: 2px 8px; font-weight: 600; min-width: 0; }
+.xd-s span { display: inline-flex; align-items: center; gap: 4px; }
+.xd-s span::before { content: ''; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--c); }
+.xd-sched li.past { color: var(--muted); }
+.xd-sched li.past .xd-s { font-weight: 400; }
+.xd-sched li.past .xd-s span::before { opacity: .5; }
+.xd-sched li.next { background: var(--accent-soft); margin: 0 -8px; padding: 7px 8px; border-radius: 10px; border-bottom-color: transparent; }
+.xd-tag { font-size: 11px; font-weight: 700; color: var(--accent-text); background: var(--accent-soft); border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+
+/* 범위 탭: 일차 묶음 · 끝난 시험 접기 · 과목별 오늘 몫 */
+#bb-dday { cursor: pointer; }
+.list-mode .xd-grp { display: flex; flex-direction: column; gap: 12px; }
+.xd-group { display: flex; align-items: center; gap: 8px; margin: 6px 2px -2px; font-size: 14px; }
+.xd-group b { font-weight: 800; }
+.xd-group small { color: var(--muted); font-size: 13px; }
+.xd-group .badge { margin-left: auto; }
+.xd-grp.shut .bcard { opacity: .62; }
+.xd-past { display: flex; align-items: center; gap: 8px; width: 100%; padding: 12px 14px; border: 1px dashed var(--line); border-radius: var(--radius); background: none; font: inherit; font-size: 14px; color: var(--muted); text-align: left; cursor: pointer; }
+.xd-past b { color: var(--text); }
+.xd-past .xd-past-more { margin-left: auto; font-size: 13px; }
+.bday { margin: -2px 12px 4px; font-size: 12px; font-weight: 700; color: var(--accent-text); }
+.bday.shut { color: var(--muted); font-weight: 500; }
+.bcard.xd-shut:not(.note) { opacity: .6; }
+.xd-pg { padding: 0 14px 12px; display: flex; flex-direction: column; gap: 6px; }
+.xd-pg-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; border: 1px solid var(--line); border-radius: 10px; padding: 7px 10px; font-size: 13px; }
+.xd-pg-row.done { color: var(--muted); }
+.xd-pg-nm { display: flex; align-items: center; gap: 6px; font-weight: 700; min-width: 0; }
+.xd-pg-nm::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.xd-pg-nm small { font-weight: 500; color: var(--muted); white-space: nowrap; }
+.xd-pg-lf { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xd-pg-td { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.xd-pg-sum { font-size: 12px; color: var(--muted); margin: 2px 2px 0; line-height: 1.5; }
+
+/* 시험 만들기·고치기: 하루에 끝나요 / 여러 날에 나눠 봐요 */
+#exam-dlg .ask-box { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+.ee-when { display: flex; flex-direction: column; gap: 8px; }
+.ee-when > input[hidden], .ee-days[hidden] { display: none; }
+.ee-seg { display: flex; }
+.ee-seg .seg-btn { flex: 1; justify-content: center; padding: 7px 8px; }
+.ee-days { display: flex; flex-direction: column; gap: 8px; }
+.ee-day { border: 1px solid var(--line); border-radius: 12px; padding: 8px 8px 10px 10px; background: var(--bg); }
+.ee-top { display: flex; align-items: center; gap: 8px; }
+.ee-n { font-size: 14px; font-weight: 800; min-width: 40px; white-space: nowrap; }
+.ee-top .ee-dt { flex: 1; min-width: 0; padding: 7px 9px; font-size: 15px; background: var(--surface); }
+.ee-wd { font-size: 13px; color: var(--muted); min-width: 1em; }
+.ee-del { border: 0; background: none; color: var(--muted); font-size: 14px; width: 30px; height: 30px; border-radius: 8px; flex: none; cursor: pointer; }
+.ee-subs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-left: 48px; }
+.ee-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
+.ee-chip::before { content: ''; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); }
+.ee-chip i { font-style: normal; color: var(--muted); font-weight: 400; font-size: 11px; }
+.ee-add { border: 1px dashed var(--line); background: none; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 13px; color: var(--accent-text); cursor: pointer; }
+.ee-foot { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.ee-foot .btn.link { padding-left: 0; }
+.ee-hint { margin: 0; line-height: 1.5; }
+.ui-ee-pick .ee-pick .sas-chips { margin: 4px 0 8px; }
+.ui-ee-pick .ee-pk small { margin-left: 4px; font-size: 11px; opacity: .7; font-weight: 500; }
+.ui-ee-pick .ee-pk-form { margin-top: 4px; }
+.ui-ee-pick .ee-pk-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding-bottom: 4px; }
+@media (hover: hover) {
+  :where(:root:not(.touch)) .xd-past:hover { border-color: var(--accent); color: var(--text); }
+  :where(:root:not(.touch)) .ee-chip:hover { border-color: var(--danger); }
+  :where(:root:not(.touch)) .ee-add:hover { border-color: var(--accent); }
+}

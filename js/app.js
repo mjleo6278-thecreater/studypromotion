@@ -353,11 +353,21 @@
   function todayStudyMin() {
     return Math.min(Stats.DAY_MAX, Stats.minutesOn(store.get().sessions, now()) + (window.Stopwatch ? window.Stopwatch.todayMinutes() : 0));
   }
-  function homePlan(p, ex, t) {
+  // 여러 날에 나눠 보는 시험은 안 본 과목마다 자기 시험 날까지 나눠 더한다 (scope.js timePlanOf)
+  function homePlan(ex, t) {
     pace.studied = todayStudyMin();
-    const plan = Scope.timePlan(p, ex, t, pace.studied);
+    const plan = Scope.timePlanOf(store.get().topics, ex, t, pace.studied);
     if (plan) pace.checked = Math.max(pace.checked, plan.todayChecked);
     return plan;
+  }
+  // 'M/D (요일)'
+  function shortDate(k) { const d = new Date(k + 'T12:00'); return `${d.getMonth() + 1}/${d.getDate()} (${'일월화수목금토'[d.getDay()]})`; }
+  // 홈 시험 준비 한 줄 아래 진행 글
+  function examPctText(ex, p, t) {
+    const plan = homePlan(ex, t);
+    if (plan) return `${p.pct}% · 남은 ${Stats.formatMinutes(plan.left)}` + (plan.finished ? '' : plan.days > 0 ? ` · 오늘 ${plan.todayLeft ? Stats.formatMinutes(plan.todayLeft) + ' 더' : '몫 완료 ✓'}` : '') + (plan.behind && !plan.finished ? ` · <span class="overdue">밀림 ${Stats.formatMinutes(plan.behind)}</span>` : '');
+    const pc = Scope.paceOf(store.get().topics, ex, t);
+    return `${p.done}/${p.total} · ${p.pct}%` + (pc && pc.days > 0 ? ` · 하루 ${pc.perDay}개` : '');
   }
 
   function renderHomeExams() {
@@ -373,18 +383,34 @@
       return (a.date || '9999') < (b.date || '9999') ? -1 : 1;
     });
     $('#h-exams').innerHTML = exams.length ? exams.map((ex) => {
-      const p = Scope.examProgress(st.topics, ex.id);
-      const dd = Scope.ddayLabel(ex.date, t);
+      const p = Scope.progressOf(st.topics, ex, t);
+      const dd = Scope.examLabel(ex, st.topics, t);
+      if (ex.multi && !past(ex)) return multiExamRow(ex, p, dd, t, tk);
       return `<a class="exam-row${past(ex) ? ' past' : ''}" href="#board" data-open-exam="${esc(ex.id)}">
         <span class="exam-name">${esc(ex.name)}</span>${dd ? `<span class="badge${past(ex) ? ' zero' : ''}">${past(ex) ? '끝남 · ' + dd : dd}</span>` : ''}
         <span class="pawn-track" aria-label="진행률 ${p.pct}%">${pawnTrack(p.pct)}</span>
-        <span class="exam-pct">${(() => {
-          const plan = homePlan(p, ex, t);
-          if (plan) return `${p.pct}% · 남은 ${Stats.formatMinutes(plan.left)}` + (plan.finished ? '' : plan.days > 0 ? ` · 오늘 ${plan.todayLeft ? Stats.formatMinutes(plan.todayLeft) + ' 더' : '몫 완료 ✓'}` : '') + (plan.behind && !plan.finished ? ` · <span class="overdue">밀림 ${Stats.formatMinutes(plan.behind)}</span>` : '');
-          const pc = Scope.pace(p.total - p.done, ex.date, t);
-          return `${p.done}/${p.total} · ${p.pct}%` + (pc && pc.days > 0 ? ` · 하루 ${pc.perDay}개` : '');
-        })()}</span></a>`;
+        <span class="exam-pct">${examPctText(ex, p, t)}</span></a>`;
     }).join('') : '<p class="muted" style="margin:0">시험 이름과 과목을 정하고, 과목마다 공부할 내용을 적어 하나씩 체크해 보세요. <a href="#board" data-go="board">시험 범위 만들기</a></p>';
+  }
+
+  // 여러 날에 나눠 보는 시험 (4.8): 다음 일차 D-day, 진행률은 안 본 과목만, 아래에 일차 목록 (본 날은 흐리게, 다음 날은 강조)
+  function multiExamRow(ex, p, dd, t, tk) {
+    const st = store.get();
+    const s = Scope.examState(ex, st.topics, tk);
+    const closed = s.closed && s.open.size ? `남은 ${s.open.size}과목 ` : '';
+    const rows = s.days.map((d) => {
+      const done = d.date <= tk;
+      const cls = done ? 'past' : s.next && d.date === s.next.date ? 'next' : '';
+      const badge = done ? (d.date === tk ? '오늘 · 끝' : '끝') : Scope.ddayLabel(d.date, t);
+      return `<li class="${cls}"><b class="xd-n">${d.n}일차</b><span class="xd-d">${shortDate(d.date)}</span>` +
+        `<span class="xd-s">${d.cards.map((c) => `<span style="--c:${esc(c.color || '#8f8f8f')}">${esc(c.title)}</span>`).join('')}</span>` +
+        `<span class="badge${done ? ' zero' : ''}">${badge}</span></li>`;
+    }).join('');
+    return `<a class="exam-row xd-row" href="#board" data-open-exam="${esc(ex.id)}">
+        <span class="exam-name">${esc(ex.name)}</span>${dd ? `<span class="badge">${dd}</span>` : ''}
+        <span class="pawn-track" aria-label="${closed ? '남은 과목 ' : ''}진행률 ${p.pct}%">${pawnTrack(p.pct)}</span>
+        <span class="exam-pct">${closed}${examPctText(ex, p, t)}</span>
+        ${rows ? `<ul class="xd-sched" aria-label="시험 일정">${rows}</ul>` : ''}</a>`;
   }
 
   document.addEventListener('click', (e) => {
@@ -434,7 +460,7 @@
     const changes = [];
     for (const ex of st.exams) {
       const copy = Object.assign({}, ex);
-      if (Scope.touchPlan(copy, Scope.examProgress(st.topics, ex.id), t)) changes.push(copy);
+      if (Scope.touchExam(copy, st.topics, t)) changes.push(copy);
     }
     if (changes.length) {
       store.update((s) => changes.forEach((c) => { const e = s.exams.find((x) => x.id === c.id); if (e) { e.planStart = c.planStart; e.paceSnap = c.paceSnap; } }), { silent: true });
@@ -446,8 +472,20 @@
     const st = store.get();
     const tk = todayKey();
     // 날짜가 지난 시험은 빼고, 날짜가 가까운 시험부터 (날짜 없는 시험은 그다음)
-    const left = st.exams.filter((e) => { if (e.date && e.date < tk) return false; const p = Scope.examProgress(st.topics, e.id); return p.total && p.done < p.total; });
-    const upcoming = left.filter((e) => e.date).sort((a, b) => (a.date < b.date ? -1 : 1));
+    // 여러 날에 나눠 보는 시험은 아직 안 본 과목만 보고, 다음에 볼 날짜로 줄 세운다
+    const when = new Map();
+    const left = st.exams.filter((e) => {
+      if (e.date && e.date < tk) return false;
+      if (e.multi) {
+        const s = Scope.examState(e, st.topics, tk);
+        if (!s.open.size) return false;
+        if (s.next) when.set(e.id, s.next.date);
+      }
+      const p = Scope.progressOf(st.topics, e, now());
+      return p.total && p.done < p.total;
+    });
+    const dateOf = (e) => when.get(e.id) || e.date;
+    const upcoming = left.filter((e) => dateOf(e)).sort((a, b) => (dateOf(a) < dateOf(b) ? -1 : 1));
     return upcoming[0] || left.find((e) => e.id === st.activeExamId) || left[0] || null;
   }
 
@@ -464,14 +502,18 @@
     $('#h-next-panel').hidden = !ex;
     if (!ex) return;
     const t = now();
-    const p = Scope.examProgress(st.topics, ex.id);
-    const plan = homePlan(p, ex, t);
-    const pc = plan ? null : Scope.pace(p.total - p.done, ex.date, t);
+    const plan = homePlan(ex, t);
+    const pc = plan ? null : Scope.paceOf(st.topics, ex, t);
     const quotaDone = plan && !plan.finished && plan.days > 0 && plan.todayLeft === 0;
     const quota = plan && !plan.finished && !quotaDone ? plan.todayLeft : 0;
-    const items = Scope.suggestToday(st.topics, ex.id, quota, quotaDone ? 2 : plan ? 6 : Math.max(2, Math.min(5, pc ? pc.perDay : 3)));
-    const dd = Scope.ddayLabel(ex.date, t);
-    $('#h-next-sub').textContent = `${ex.name}${dd ? ' ' + dd : ''}` + (plan ? (plan.finished ? '' : plan.todayLeft ? ` · 오늘 ${Stats.formatMinutes(plan.todayLeft)} 더` : ' · 오늘 몫 완료 ✓') : pc && pc.days > 0 ? ` · 하루 ${pc.perDay}개씩` : '');
+    const max = quotaDone ? 2 : plan ? 6 : Math.max(2, Math.min(5, pc ? pc.perDay : 3));
+    // 여러 날 시험: 안 본 과목을 시험 가까운 순서로, 과목마다 오늘 몫만큼 (몫을 다 한 날은 과목마다 한 개씩)
+    const quotas = plan && plan.parts && quota ? Object.fromEntries(plan.parts.map((x) => [x.cardId, x.todayLeft])) : null;
+    const items = ex.multi ? Scope.suggestOpen(st.topics, ex, t, { max, quotas }) : Scope.suggestToday(st.topics, ex.id, quota, max);
+    const s = ex.multi ? Scope.examState(ex, st.topics, todayKey()) : null;
+    const dd = Scope.examLabel(ex, st.topics, t);
+    const head = s && s.next ? `${s.next.n}일차 ${s.next.cards.map((c) => c.title).join('·')}부터` : `${ex.name}${dd ? ' ' + dd : ''}`;
+    $('#h-next-sub').textContent = head + (plan ? (plan.finished ? '' : plan.todayLeft ? ` · 오늘 ${Stats.formatMinutes(plan.todayLeft)} 더` : ' · 오늘 몫 완료 ✓') : pc && pc.days > 0 ? ` · 하루 ${pc.perDay}개씩` : '');
     if (!items.length) {
       $('#h-next').innerHTML = '';
       $('#h-next-foot').innerHTML = `과목마다 공부할 내용을 적으면, 여기에서 오늘 할 범위를 골라 드려요. <a href="#board" data-open-exam="${esc(ex.id)}">공부할 내용 적기</a>`;
@@ -486,7 +528,7 @@
       return `<li class="next-item">
         <button class="bchk s-${pct > 0 ? 'some' : 'none'}" data-next-check="${esc(n.id)}" role="checkbox" aria-checked="${pct > 0 ? 'mixed' : 'false'}" aria-label="${esc(n.title)} 끝냄"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.8 3.8 7.4-8.2"/><path class="dash" d="M5.5 10h9"/></svg></button>
         <div class="next-body"><div class="next-title">${esc(n.title)}</div>
-          <div class="next-meta"><i class="dot" style="background:${esc(card.color || '#888')}"></i>${esc(path.join(' · ') || card.title)}${it.left ? ` · ${pct > 0 ? `${pct}% · ` : ''}남은 ${Stats.formatMinutes(it.left)}` : ''}</div></div>
+          <div class="next-meta"><i class="dot" style="background:${esc(card.color || '#888')}"></i>${esc(path.join(' · ') || card.title)}${s ? dayTag(ex, s, card.id, t) : ''}${it.left ? ` · ${pct > 0 ? `${pct}% · ` : ''}남은 ${Stats.formatMinutes(it.left)}` : ''}</div></div>
         <button class="icon-btn next-play" data-next-focus="${esc(n.id)}" data-feature="timer" aria-label="${esc(n.title)} 타이머 시작" title="이 범위로 타이머 시작">${ic('play')}</button>
       </li>`;
     }).join('');
@@ -494,7 +536,14 @@
     $('#h-next-foot').innerHTML = quotaDone ? '오늘 몫을 다 했어요 🎉 더 하고 싶다면 위 범위를 이어서 해 보세요.'
       : unrecorded > 0 ? `오늘 체크한 범위 중 ${Stats.formatMinutes(unrecorded)}은 공부 기록이 없어서 오늘 한 양에 넣지 않았어요. 타이머나 스톱워치로 재거나 <button class="btn link inline" type="button" data-log-open>직접 기록</button>하면 들어가요.`
       : !plan ? `항목마다 ${ic('timer')} 걸리는 시간을 적으면, 오늘 할 양에 딱 맞춰 골라 드려요.`
+      : plan.parts ? '과목마다 시험 날까지 남은 양을 나눠, 시험이 가까운 과목부터 골랐어요.'
       : '과목을 번갈아 가며, 오늘 할 양만큼 골랐어요.';
+  }
+
+  // 오늘 할 범위 줄의 '3일차 D-3' (여러 날 시험)
+  function dayTag(ex, s, cardId, t) {
+    const d = s.dayOf(cardId);
+    return d ? ` · <b class="xd-tag">${esc(Scope.dayLabel(ex, d, t))}</b>` : '';
   }
 
   $('#h-next').addEventListener('click', (e) => {
@@ -1538,8 +1587,8 @@
     const goal = +st.settings.dailyGoalMin || 0;
     const isToday = key === todayKey();
     const ex = isToday ? nextExam() : null;
-    const dday = ex && ex.date ? Scope.ddayLabel(ex.date, now()) : '';
-    const track = goal ? Scope.pawnRank(Math.min(100, (total / goal) * 100)) : ex ? Scope.pawnRank(Scope.examProgress(st.topics, ex.id).pct) : Scope.pawnRank(0);
+    const dday = ex && ex.date ? Scope.examLabel(ex, st.topics, now()) : '';
+    const track = goal ? Scope.pawnRank(Math.min(100, (total / goal) * 100)) : ex ? Scope.pawnRank(Scope.progressOf(st.topics, ex, now()).pct) : Scope.pawnRank(0);
     return {
       title: isToday ? '오늘의 공부' : `${dd.getMonth() + 1}월 ${dd.getDate()}일의 공부`,
       date: `${dd.getFullYear()}. ${dd.getMonth() + 1}. ${dd.getDate()}. (${WEEK[dd.getDay()]})`,
@@ -1966,8 +2015,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.7';
-  const APP_DATE = '2026년 11월 30일';
+  const APP_VERSION = '4.8';
+  const APP_DATE = '2026년 12월 5일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 버전별 탭. index.html의 <section class="ver">마다 탭이 하나씩 생기고, 맨 위(최신)가 먼저 보인다 */

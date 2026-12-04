@@ -230,7 +230,14 @@
             <p class="muted small">시험 이름과 날짜를 적고 과목을 고르세요. 그다음 과목마다 공부할 내용을 하나씩 적으면, 끝낼 때마다 체크하며 폰이 한 칸씩 전진해요.</p>
             <form class="exam-wizard" id="exam-form">
               <label class="field">시험 이름<input id="ex-name" placeholder="예: 2학기 기말고사" required maxlength="40" autocomplete="off"></label>
-              <label class="field">시험 날짜<input id="ex-date" type="date"></label>
+              <div class="field ee-when"><span id="ex-when-l">시험 날짜</span>
+                <div class="seg ee-seg" role="group" aria-labelledby="ex-when-l">
+                  <button class="seg-btn active" type="button" data-ed-multi="0" aria-pressed="true">하루에 끝나요</button>
+                  <button class="seg-btn" type="button" data-ed-multi="1" aria-pressed="false">여러 날에 나눠 봐요</button>
+                </div>
+                <input id="ex-date" type="date" aria-label="시험 날짜">
+                <div class="ee-days" id="ex-days" hidden></div>
+              </div>
               <div class="field"><span>과목 고르기 <small>(여러 개 · 나중에 더 추가할 수 있어요)</small></span>
                 <div class="sas-chips" id="ex-subjects" role="group" aria-label="과목 고르기"></div>
                 <div class="sas-form"><input id="ex-subject-custom" placeholder="다른 과목 직접 입력" maxlength="40" autocomplete="off" aria-label="다른 과목 이름"><button class="btn" type="button" id="ex-subject-add">추가</button></div>
@@ -722,7 +729,7 @@
         <details open>
           <summary>처음 시작하기 (3분이면 충분해요)</summary>
           <ol>
-            <li><a href="#board" data-go="board">범위</a> 탭에서 시험 이름과 날짜를 적고, 시험 보는 과목을 고르세요.</li>
+            <li><a href="#board" data-go="board">범위</a> 탭에서 시험 이름과 날짜를 적고, 시험 보는 과목을 고르세요. 시험을 여러 날에 나눠 본다면 <b>여러 날에 나눠 봐요</b>를 골라 일차마다 날짜와 과목을 넣어요.</li>
             <li>과목마다 <b>공부할 내용 추가</b> 칸에 시험 범위를 하나씩 적어요. 예: ‘1단원 다항식’, ‘본문 1~3과’.</li>
             <li>항목 옆 <svg class="ic" aria-hidden="true"><use href="#i-timer"/></svg> 버튼을 눌러 걸리는 시간을 적으면, 시험까지 하루에 얼마나 해야 하는지 계산해 줘요.</li>
             <li>공부할 땐 <a href="#timer" data-go="timer">타이머</a>나 폰 잠금 모드를 켜고, 끝낸 범위는 체크하세요. 체크할 때마다 폰이 한 칸씩 전진해요.</li>
@@ -732,7 +739,7 @@
           <summary><svg class="sum-ico" aria-hidden="true"><use href="#i-home"/></svg>홈</summary>
           <p>오늘 공부한 시간과 하루 목표, 오늘 남은 할 일, 오늘 복습할 카드, 연속 학습일을 한눈에 보여 줘요. <b>시험 준비</b>에는 시험마다 D-day, 진행률(폰이 걷는 체스 칸), 남은 시간과 오늘 더 해야 할 양이 나와요.</p>
           <p>‘오늘 공부’의 <b>공부 시작하기</b>를 누르면 과목을 고르고, 그 과목의 할 일이나 시험 범위 항목을 고르면 바로 스톱워치가 켜져요. 범위를 골랐다면 멈출 때 그 범위를 끝냈는지 물어봐요. 할 일이나 범위에 없는 공부라면 맨 아래에서 과목만 골라요. <b>오늘 타임테이블</b>은 오늘 하루 중 언제 공부했는지를 한 줄로 보여 주고, 누르면 타임테이블이 열려요.</p>
-          <p><b>오늘 할 범위</b>는 가장 가까운 시험에서 아직 안 끝낸 내용을 과목을 번갈아 가며 오늘 할 양만큼 골라 줘요. 바로 체크할 수 있고, <svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> 버튼을 누르면 그 범위로 타이머가 준비돼요.</p>
+          <p><b>오늘 할 범위</b>는 가장 가까운 시험에서 아직 안 끝낸 내용을 과목을 번갈아 가며 오늘 할 양만큼 골라 줘요. 여러 날에 나눠 보는 시험은 시험이 가까운 과목부터, 이미 본 과목은 빼고 골라요. 바로 체크할 수 있고, <svg class="ic" aria-hidden="true"><use href="#i-play"/></svg> 버튼을 누르면 그 범위로 타이머가 준비돼요.</p>
           <p><b>오늘 할 일</b>은 스터디 플래너의 오늘 칸이에요. 여기서 바로 ○·△를 표시하고 새 할 일을 적을 수 있어요.</p>
         </details>
         <details>
@@ -872,6 +879,15 @@
         <div class="ver-tabs" id="ver-tabs" role="tablist" aria-label="버전 고르기"></div>
         <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날) -->
         <div id="about-news">
+          <section class="ver" data-ver="4.8" data-date="2026년 12월 5일">
+            <ul class="news">
+              <li><b>여러 날에 나눠 보는 시험</b>: 시험 편집 창에서 <b>여러 날에 나눠 봐요</b>를 고르면 일차마다 날짜와 그날 보는 과목을 넣어요. 일차 번호는 날짜 순서대로 붙고, 과목은 그 시험의 과목 카드에서 고르거나 새로 적어요. 범위 탭 위의 D-day를 누르거나 ⋯ › 시험 이름·날짜·일차 바꾸기로 열어요</li>
+              <li><b>D-day는 다음 일차</b>: 1일차가 지나도 시험이 끝난 것으로 보이지 않고 ‘3일차 D-3’처럼 다음에 볼 일차를 보여 줘요. 홈 시험 준비에는 일차 목록이 나오고, 본 날은 흐리게, 다음 날은 강조돼요</li>
+              <li><b>과목마다 자기 시험 날까지</b>: 오늘 할 양과 남은 시간을 과목마다 그 과목 시험 전날까지 나눠서 더해요. 범위 탭 위 띠의 ‘자세히’에서 과목별 몫을 볼 수 있어요. ‘오늘 할 범위’는 시험이 가까운 과목부터 골라 줘요</li>
+              <li><b>본 과목은 끝난 시험으로</b>: 시험을 본 날부터 그 과목은 오늘 할 양·진행률에서 빠지고, 범위 탭 목록 맨 아래 ‘끝난 시험’에 접혀 있어요. 목록은 일차별로 묶여 보이고, 보드 보기에서는 과목 카드에 일차가 붙어요</li>
+              <li><b>플래너·타임테이블에도</b>: 주간 띠와 달력에 ‘3일차’, 그날을 열면 ‘시험 3일차 · 국어’처럼 보여요. 공부 시작하기와 범위에서 고르기에서는 이미 본 과목이 빠져요</li>
+            </ul>
+          </section>
           <section class="ver" data-ver="4.7" data-date="2026년 11월 30일">
             <ul class="news">
               <li><b>덱 폴더</b>: 덱이 많아지면 폴더로 묶어요. 복습 탭에서 폴더 줄을 누르면 그 자리에서 펼쳐지고, 폴더마다 덱 수와 오늘 복습할 카드 수가 보여요. 펼쳐 둔 폴더는 다음에 열어도 펼쳐져 있어요</li>
@@ -1254,7 +1270,14 @@
     <form class="ask-box" id="exam-edit-form" role="dialog" aria-modal="true" aria-labelledby="exam-dlg-title">
       <h2 id="exam-dlg-title">시험</h2>
       <label class="field">시험 이름<input id="ee-name" required maxlength="40"></label>
-      <label class="field">시험 날짜<input id="ee-date" type="date"></label>
+      <div class="field ee-when"><span id="ee-when-l">시험 날짜</span>
+        <div class="seg ee-seg" role="group" aria-labelledby="ee-when-l">
+          <button class="seg-btn active" type="button" data-ed-multi="0" aria-pressed="true">하루에 끝나요</button>
+          <button class="seg-btn" type="button" data-ed-multi="1" aria-pressed="false">여러 날에 나눠 봐요</button>
+        </div>
+        <input id="ee-date" type="date" aria-label="시험 날짜">
+        <div class="ee-days" id="ee-days" hidden></div>
+      </div>
       <div class="field" id="ee-subjects-wrap"><span>과목 고르기 <small>(여러 개)</small></span>
         <div class="sas-chips" id="ee-subjects" role="group" aria-label="과목 고르기"></div>
         <div class="sas-form"><input id="ee-subject-custom" placeholder="다른 과목 직접 입력" maxlength="40" autocomplete="off" aria-label="다른 과목 이름"><button class="btn" type="button" id="ee-subject-add">추가</button></div>

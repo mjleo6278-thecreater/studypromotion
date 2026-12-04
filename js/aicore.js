@@ -157,6 +157,19 @@
   /* ---------- 1) AI에게 보낼 정보 ---------- */
   // 보내는 것: 오늘 날짜, 과목 이름, 안 끝낸 할 일의 제목·날짜(플래너에서 하기로 한 날), 시험 이름·날짜, 덱 이름, 목표 설정.
   // 보내지 않는 것: 이메일, 카드 내용, 화이트보드, 공부 기록 전체. 할 일과 시험은 t1·e1 같은 짧은 번호로만 가리킨다 (진짜 id는 keys에 남겨 둔다).
+  // 여러 날에 나눠 보는 시험(4.8): '1일차 2026-12-03 국제경제·심화영어작문, 2일차 …' (과목 카드의 examDate, 없으면 마지막 날)
+  function examDaysText(state, e) {
+    const by = new Map();
+    (state.topics || []).forEach((t) => {
+      if (!t || t.examId !== e.id || t.parentId || t.kind === 'note') return;
+      const d = parseDate(t.examDate) ? t.examDate : parseDate(e.date) ? e.date : '';
+      if (!d) return;
+      if (!by.has(d)) by.set(d, []);
+      by.get(d).push(str(t.title, LIMIT.subject));
+    });
+    return [...by.keys()].sort().map((d, i) => `${i + 1}일차 ${d} ${by.get(d).join('·')}`).join(', ');
+  }
+
   function buildContext(state, now) {
     const today = Stats.dayKey(now);
     const subjName = (id) => { const s = state.subjects.find((x) => x.id === id); return s ? s.name : ''; };
@@ -172,7 +185,7 @@
     const exams = state.exams.filter((e) => e && (!parseDate(e.date) || daysBetween(today, e.date) >= -30)).slice(-LIMIT.exams).map((e, i) => {
       const k = 'e' + (i + 1);
       keys.exams[k] = e.id;
-      return { k, name: str(e.name, 40), date: parseDate(e.date) ? e.date : '' };
+      return { k, name: str(e.name, 40), date: parseDate(e.date) ? e.date : '', days: e.multi ? examDaysText(state, e) : '' };
     });
     // 일정: 어제부터 3주 안에 있는 것만, 가까운 날 순서로 (반복 일정은 한 줄)
     const evs = [];
@@ -217,7 +230,7 @@
       calendarText(ctx.today),
       `과목: ${ctx.subjects.length ? ctx.subjects.join(', ') : '(없음)'}`,
       'a) 안 끝낸 할 일' + (ctx.tasks.length ? ':\n' + ctx.tasks.map((t) => `${t.k} "${t.title}"${t.subject ? ' [' + t.subject + ']' : ''} ${t.due ? '날짜 ' + t.due : '날짜 없음'}`).join('\n') + (ctx.moreTasks ? `\n(이 밖에 ${ctx.moreTasks}개 더 있음)` : '') : ': 없음'),
-      'b) 시험' + (ctx.exams.length ? ': ' + ctx.exams.map((e) => `${e.k} "${e.name}" ${e.date || '날짜 없음'}`).join('; ') : ': 없음'),
+      'b) 시험' + (ctx.exams.length ? ': ' + ctx.exams.map((e) => `${e.k} "${e.name}" ${e.days ? `여러 날(${e.days}), 그날 시험을 본 과목은 끝난 과목` : e.date || '날짜 없음'}`).join('; ') : ': 없음'),
       'c) 일정(어제부터 3주 동안)' + (ctx.events.length ? ':\n' + ctx.events.map((e) => `${e.k} "${e.name}"${e.other ? ' [다른 일정]' : ''} ${e.repeat ? e.repeat + ' ' + e.time + ', 가장 가까운 날 ' + e.date : e.date + '(' + WD[weekdayOf(e.date)] + ') ' + e.time}`).join('\n') + (ctx.moreEvents ? `\n(이 밖에 ${ctx.moreEvents}개 더 있음)` : '') : ': 없음'),
       `복습 덱: ${ctx.decks.length ? ctx.decks.join(', ') : '(없음)'}`,
       `설정: 하루 목표 ${ctx.settings.dailyGoalMin}분, 집중 ${ctx.settings.focusMin}분, 휴식 ${ctx.settings.breakMin}분. 오늘 공부한 시간 ${ctx.todayMin}분.`,
@@ -652,6 +665,7 @@
     set_exam_date(a, state, ctx) {
       const ex = state.exams.find((x) => x.id === refId(ctx, 'exams', 'e', a.exam));
       if (!ex) return '날짜를 바꿀 시험을 찾지 못했어요';
+      if (ex.multi) return `'${ex.name}'은 여러 날에 나눠 보는 시험이에요. 범위 탭 ⋯ → 시험 이름·날짜·일차 바꾸기에서 일차마다 바꿔 주세요`;
       const date = goodDate(a.date, ctx.today, 30, 800);
       if (!date) return `'${ex.name}'의 새 날짜를 읽지 못했어요`;
       if (date === ex.date) return { skip: true };
