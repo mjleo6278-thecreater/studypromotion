@@ -1848,6 +1848,20 @@
     $$('#log-quick [data-min]').forEach((x) => x.classList.toggle('active', x === b));
   });
   ['#log-h', '#log-m', '#log-sh', '#log-sm', '#log-eh', '#log-em'].forEach((sel) => $(sel).addEventListener('input', () => { $$('#log-quick [data-min]').forEach((x) => x.classList.remove('active')); renderLogSum(); }));
+  // 분 칸에 채워진 00은 누르면 비워서 지우지 않고 바로 새로 적게 한다.
+  // 아무것도 안 적고 나가면 00으로 되돌린다 (빈칸도 0분으로 읽으니 계산은 같다)
+  ['#log-sm', '#log-em'].forEach((sel) => {
+    const el = $(sel);
+    el.addEventListener('focus', () => {
+      if (!/^0+$/.test(el.value.trim())) return;
+      el.dataset.zero = el.value;
+      el.value = '';
+    });
+    el.addEventListener('blur', () => {
+      if (el.dataset.zero != null && el.value === '' && !el.validity.badInput) el.value = el.dataset.zero;
+      delete el.dataset.zero;
+    });
+  });
   $('#log-date').addEventListener('change', renderLogSum);
   $('#log-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1970,10 +1984,50 @@
   const APP_DATE = '2026년 12월 4일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
-  /* 업데이트 소식: 버전별 탭. index.html의 <section class="ver">마다 탭이 하나씩 생기고, 맨 위(최신)가 먼저 보인다 */
+  /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
+     index.html의 <section class="ver">마다 칩이 하나씩 생기고, 처음엔 지금 버전이 든 큰 버전과 지금 버전을 보여 준다 (v4.7) */
   const verSecs = $$('#about-news .ver');
+  const verMajor = (v) => String(v).split('.')[0];
+  const verGroups = [];
+  verSecs.forEach((x) => {
+    const m = verMajor(x.dataset.ver);
+    let g = verGroups.find((y) => y.m === m);
+    if (!g) verGroups.push((g = { m, list: [] }));
+    g.list.push(x);
+  });
+  // '2026년 11월 19일' 두 개 → '11월 19일 ~ 29일' (달이 다르면 '11월 30일 ~ 12월 2일', 해가 다르면 해까지)
+  function verRange(g) {
+    const p = (d) => { const m = /(\d+)년\s*(\d+)월\s*(\d+)일/.exec(d || ''); return m ? { y: m[1], mo: m[2], d: m[3] } : null; };
+    const a = p(g.list[g.list.length - 1].dataset.date), z = p(g.list[0].dataset.date);
+    if (!a || !z) return '';
+    const md = (x) => `${x.mo}월 ${x.d}일`;
+    if (a.y !== z.y) return `${a.y}년 ${md(a)} ~ ${z.y}년 ${md(z)}`;
+    if (a.mo === z.mo && a.d === z.d) return md(a);
+    return `${md(a)} ~ ${a.mo === z.mo ? z.d + '일' : md(z)}`;
+  }
+  // 큰 버전이 된 까닭 한 줄 (없으면 횟수·기간만)
+  function verWhy(m) {
+    const li = $$('#ver-majors [data-major]').find((x) => x.dataset.major === m);
+    if (!li) return '';
+    const b = li.querySelector('b');
+    const title = b ? b.textContent.trim() : '';
+    const rest = li.textContent.replace(title, '').trim();
+    return (title ? `<b class="ver-why-t">${esc(title)}</b>` : '') + (rest ? `<span class="ver-why-d">${esc(rest)}</span>` : '');
+  }
+  let verOpen = ''; // 고른 큰 버전
+  function openVerGroup(m) {
+    verOpen = m;
+    $$('#ver-tabs [data-ver-major]').forEach((b) => {
+      const on = b.dataset.verMajor === m;
+      b.classList.toggle('active', on);
+      b.setAttribute('aria-selected', String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+    $$('#ver-tabs .ver-grp').forEach((g) => { g.hidden = g.dataset.major !== m; });
+  }
   function showVer(v) {
     if (!verSecs.some((x) => x.dataset.ver === v)) v = verSecs.length ? verSecs[0].dataset.ver : '';
+    if (verMajor(v) !== verOpen) openVerGroup(verMajor(v));
     verSecs.forEach((x) => { x.hidden = x.dataset.ver !== v; });
     $$('#ver-tabs [data-ver-tab]').forEach((b) => {
       const on = b.dataset.verTab === v;
@@ -1983,20 +2037,38 @@
     });
   }
   if (verSecs.length) {
-    $('#ver-tabs').innerHTML = verSecs.map((x, i) => `<button type="button" class="chip" role="tab" data-ver-tab="${esc(x.dataset.ver)}" aria-label="버전 ${esc(x.dataset.ver)}${i ? '' : ' (최신)'}">${esc(x.dataset.ver)}${i ? '' : '<span class="ver-new">최신</span>'}</button>`).join('');
+    const latest = verSecs[0].dataset.ver;
+    $('#ver-tabs').innerHTML = `<div class="seg ver-majors" role="tablist" aria-label="큰 버전 고르기">`
+      + verGroups.map((g) => `<button type="button" class="seg-btn" role="tab" data-ver-major="${esc(g.m)}" id="ver-major-${esc(g.m)}" aria-controls="ver-grp-${esc(g.m)}">버전 ${esc(g.m)}</button>`).join('')
+      + '</div>'
+      + verGroups.map((g) => `<div class="ver-grp" data-major="${esc(g.m)}" id="ver-grp-${esc(g.m)}" role="tabpanel" aria-labelledby="ver-major-${esc(g.m)}" hidden>`
+        + `<div class="ver-why">${verWhy(g.m)}<span class="ver-why-n">업데이트 ${g.list.length}번 · ${esc(verRange(g))}</span></div>`
+        + `<div class="ver-tabs" role="tablist" aria-label="버전 ${esc(g.m)} 안에서 버전 고르기">`
+        + g.list.map((x) => { const v = x.dataset.ver; const top = v === latest; return `<button type="button" class="chip" role="tab" data-ver-tab="${esc(v)}" aria-label="버전 ${esc(v)}${top ? ' (최신)' : ''}">${esc(v)}${top ? '<span class="ver-new">최신</span>' : ''}</button>`; }).join('')
+        + '</div></div>').join('');
     verSecs.forEach((x) => {
       x.setAttribute('role', 'tabpanel');
       x.setAttribute('aria-label', `버전 ${x.dataset.ver}에서 달라진 점`);
       x.insertAdjacentHTML('afterbegin', `<p class="ver-when"><b>버전 ${esc(x.dataset.ver)}</b><span class="muted"> · ${esc(x.dataset.date)} 업데이트</span></p>`);
     });
-    $('#ver-tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-ver-tab]'); if (b) showVer(b.dataset.verTab); });
+    // 큰 버전 탭을 누르면 그 큰 버전에서 가장 새 버전을 보여 준다
+    const pickMajor = (m) => { const g = verGroups.find((y) => y.m === m); if (g) showVer(g.list[0].dataset.ver); };
+    $('#ver-tabs').addEventListener('click', (e) => {
+      const b = e.target.closest('[data-ver-tab]');
+      if (b) { showVer(b.dataset.verTab); return; }
+      const t = e.target.closest('[data-ver-major]');
+      if (t && t.dataset.verMajor !== verOpen) pickMajor(t.dataset.verMajor);
+    });
     $('#ver-tabs').addEventListener('keydown', (e) => {
       if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-      const list = $$('#ver-tabs [data-ver-tab]');
-      const n = list[list.indexOf(document.activeElement) + (e.key === 'ArrowRight' ? 1 : -1)];
+      const box = e.target.closest('[role="tablist"]');
+      const list = box ? Array.from(box.querySelectorAll('[data-ver-tab], [data-ver-major]')) : [];
+      const i = list.indexOf(document.activeElement);
+      if (i < 0) return;
+      const n = list[i + (e.key === 'ArrowRight' ? 1 : -1)];
       if (!n) return;
       e.preventDefault();
-      showVer(n.dataset.verTab);
+      if (n.dataset.verMajor) pickMajor(n.dataset.verMajor); else showVer(n.dataset.verTab);
       n.focus();
     });
     showVer(APP_VERSION);
