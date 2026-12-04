@@ -1848,6 +1848,20 @@
     $$('#log-quick [data-min]').forEach((x) => x.classList.toggle('active', x === b));
   });
   ['#log-h', '#log-m', '#log-sh', '#log-sm', '#log-eh', '#log-em'].forEach((sel) => $(sel).addEventListener('input', () => { $$('#log-quick [data-min]').forEach((x) => x.classList.remove('active')); renderLogSum(); }));
+  // 분 칸에 채워진 00은 누르면 비워서 지우지 않고 바로 새로 적게 한다.
+  // 아무것도 안 적고 나가면 00으로 되돌린다 (빈칸도 0분으로 읽으니 계산은 같다)
+  ['#log-sm', '#log-em'].forEach((sel) => {
+    const el = $(sel);
+    el.addEventListener('focus', () => {
+      if (!/^0+$/.test(el.value.trim())) return;
+      el.dataset.zero = el.value;
+      el.value = '';
+    });
+    el.addEventListener('blur', () => {
+      if (el.dataset.zero != null && el.value === '' && !el.validity.badInput) el.value = el.dataset.zero;
+      delete el.dataset.zero;
+    });
+  });
   $('#log-date').addEventListener('change', renderLogSum);
   $('#log-form').addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1966,7 +1980,7 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.7.1';
+  const APP_VERSION = '4.7.2';
   const APP_DATE = '2026년 12월 4일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
