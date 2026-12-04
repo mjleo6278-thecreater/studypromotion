@@ -3647,6 +3647,7 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 
 /* 시험 만들기·고치기: 하루에 끝나요 / 여러 날에 나눠 봐요 */
 #exam-dlg .ask-box { max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
+#exam-dlg .ask-actions { position: sticky; bottom: -20px; z-index: 1; margin: 0 -20px -20px; padding: 12px 20px 20px; background: var(--surface); } /* 일차가 많아 창이 길어도 저장·취소는 늘 보이게 */
 .ee-when { display: flex; flex-direction: column; gap: 8px; }
 .ee-when > input[hidden], .ee-days[hidden] { display: none; }
 .ee-seg { display: flex; }
@@ -3656,7 +3657,6 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .ee-top { display: flex; align-items: center; gap: 8px; }
 .ee-n { font-size: 14px; font-weight: 800; min-width: 40px; white-space: nowrap; }
 .ee-top .ee-dt { flex: 1; min-width: 0; padding: 7px 9px; font-size: 15px; background: var(--surface); }
-.ee-wd { font-size: 13px; color: var(--muted); min-width: 1em; }
 .ee-del { border: 0; background: none; color: var(--muted); font-size: 14px; width: 30px; height: 30px; border-radius: 8px; flex: none; cursor: pointer; }
 .ee-subs { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; padding-left: 48px; }
 .ee-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 9px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); font: inherit; font-size: 13px; font-weight: 600; color: var(--text); cursor: pointer; }
@@ -3670,8 +3670,4 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .ui-ee-pick .ee-pk small { margin-left: 4px; font-size: 11px; opacity: .7; font-weight: 500; }
 .ui-ee-pick .ee-pk-form { margin-top: 4px; }
 .ui-ee-pick .ee-pk-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding-bottom: 4px; }
-@media (hover: hover) {
-  :where(:root:not(.touch)) .xd-past:hover { border-color: var(--accent); color: var(--text); }
-  :where(:root:not(.touch)) .ee-chip:hover { border-color: var(--danger); }
-  :where(:root:not(.touch)) .ee-add:hover { border-color: var(--accent); }
-}
+@media (hover: hover) { :where(:root:not(.touch)) .xd-past:hover { border-color: var(--accent); color: var(--text); } :where(:root:not(.touch)) .ee-chip:hover { border-color: var(--danger); } :where(:root:not(.touch)) .ee-add:hover { border-color: var(--accent); } }

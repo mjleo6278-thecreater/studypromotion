@@ -1651,7 +1651,6 @@
       const sb = st().subjects.find((y) => y.name === nameOf(k));
       return sb && sb.color ? sb.color : '';
     };
-    const wd = (k) => (k ? '일월화수목금토'[new Date(k + 'T12:00').getDay()] : '');
     const order = () => rows.map((r, i) => ({ r, i })).sort((a, b) => {
       const ad = a.r.date || '9999', bd = b.r.date || '9999';
       return ad < bd ? -1 : ad > bd ? 1 : a.i - b.i;
@@ -1671,7 +1670,7 @@
         const label = n ? `${n}일차` : '새 일차';
         const chips = r.keys.map((k) => `<button type="button" class="ee-chip" data-ed-rm="${i}" data-key="${esc(k)}" style="--c:${esc(colorOf(k) || '#8f8f8f')}" aria-label="${esc(label)}에서 ${esc(nameOf(k))} 빼기">${esc(nameOf(k))}<i aria-hidden="true">✕</i></button>`).join('');
         return `<div class="ee-day" data-ed-row="${i}">
-          <div class="ee-top"><b class="ee-n">${label}</b><input type="date" class="ee-dt" data-ed-date="${i}" value="${esc(r.date || '')}" aria-label="${esc(label)} 날짜"><span class="ee-wd" aria-hidden="true">${wd(r.date)}</span>` +
+          <div class="ee-top"><b class="ee-n">${label}</b><input type="date" class="ee-dt" data-ed-date="${i}" value="${esc(r.date || '')}" aria-label="${esc(label)} 날짜">` +
           `<button type="button" class="ee-del" data-ed-del="${i}" aria-label="${esc(label)} 빼기" title="이 일차 빼기">✕</button></div>
           <div class="ee-subs">${chips}<button type="button" class="ee-add" data-ed-add="${i}">＋ 과목</button></div></div>`;
       }).join('');
@@ -1748,15 +1747,22 @@
       const keep = row.keys.filter((k) => picked.has(k));
       row.keys = keep.concat([...picked].filter((k) => !keep.includes(k)));
       draw();
+      refocus(`[data-ed-row="${rows.indexOf(row)}"] .ee-add`);
+    }
+
+    // 다시 그리면 누른 단추가 바뀌므로 비슷한 자리 단추에 초점을 돌려 둔다 (키보드로 이어서 쓰고 Esc로 창 닫기가 되게)
+    function refocus(sel) {
+      const b = o.box.querySelector(sel);
+      if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
     }
 
     o.root.addEventListener('click', (e) => {
       const m = e.target.closest('[data-ed-multi]');
       if (m) { setMulti(m.dataset.edMulti === '1'); return; }
       const rm = e.target.closest('[data-ed-rm]');
-      if (rm) { const r = rows[+rm.dataset.edRm]; if (r) r.keys = r.keys.filter((k) => k !== rm.dataset.key); draw(); return; }
+      if (rm) { const r = rows[+rm.dataset.edRm]; if (r) r.keys = r.keys.filter((k) => k !== rm.dataset.key); draw(); refocus(`[data-ed-row="${rm.dataset.edRm}"] .ee-add`); return; }
       const del = e.target.closest('[data-ed-del]');
-      if (del) { rows.splice(+del.dataset.edDel, 1); if (!rows.length) rows.push({ date: '', keys: [] }); draw(); return; }
+      if (del) { rows.splice(+del.dataset.edDel, 1); if (!rows.length) rows.push({ date: '', keys: [] }); draw(); refocus('[data-ed-new]'); return; }
       const add = e.target.closest('[data-ed-add]');
       if (add) { pick(+add.dataset.edAdd); return; }
       if (e.target.closest('[data-ed-new]')) {

@@ -286,6 +286,8 @@ function seed() {
     await page.waitForSelector('#exam-dlg:not([hidden])');
     const box = await page.$eval('#exam-dlg .ask-box', (el) => { const r = el.getBoundingClientRect(); return { w: r.width, top: r.top, bottom: r.bottom, sw: el.scrollWidth, cw: el.clientWidth, sh: el.scrollHeight, ch: el.clientHeight }; });
     assert(box.top >= 0 && box.bottom <= h + 1 && box.sw <= box.cw + 1, `${w}x${h}: 시험 편집 창이 화면 안, 가로로 안 넘침`);
+    const save = await page.$eval('#exam-edit-form button[type="submit"]', (el) => { const r = el.getBoundingClientRect(); const t = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return { bottom: r.bottom, hit: !!t && el.contains(t) }; });
+    assert(save.bottom <= h && save.hit, `${w}x${h}: 일차가 많아도 저장 단추가 스크롤 없이 보이고 눌림`);
     await page.tap('#ee-cancel');
     await page.evaluate(() => App.go('home'));
     await page.waitForTimeout(200);
@@ -294,6 +296,19 @@ function seed() {
     await page.evaluate(() => App.go('board'));
     await page.waitForTimeout(200);
   }
+
+  /* ===== ⑧ 키보드: 과목 고르기 창을 Esc로 닫은 뒤 Esc 한 번 더 → 시험 창도 닫힘 ===== */
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.tap('#bb-dday');
+  await page.waitForSelector('#exam-dlg:not([hidden])');
+  await page.tap('#ee-days [data-ed-add]');
+  await page.waitForSelector('.ui-back.in .ui-ee-pick');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  assert(!(await page.$('.ui-back.in .ui-ee-pick')) && await page.isVisible('#exam-dlg') && await page.evaluate(() => !!document.activeElement.closest('#exam-dlg')), 'Esc: 고르기 창만 닫히고 초점은 시험 창 안');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  assert(!(await page.isVisible('#exam-dlg')), 'Esc 한 번 더: 시험 창도 닫힘');
 
   assert(!errors.length, '페이지 오류 없음 ' + errors.join(' | '));
   await browser.close();
