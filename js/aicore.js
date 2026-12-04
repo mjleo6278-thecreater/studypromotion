@@ -157,6 +157,19 @@
   /* ---------- 1) AI에게 보낼 정보 ---------- */
   // 보내는 것: 오늘 날짜, 과목 이름, 안 끝낸 할 일의 제목·날짜(플래너에서 하기로 한 날), 시험 이름·날짜, 덱 이름, 목표 설정.
   // 보내지 않는 것: 이메일, 카드 내용, 화이트보드, 공부 기록 전체. 할 일과 시험은 t1·e1 같은 짧은 번호로만 가리킨다 (진짜 id는 keys에 남겨 둔다).
+  // 여러 날에 나눠 보는 시험(4.8): '1일차 2026-12-03 국제경제·심화영어작문, 2일차 …' (과목 카드의 examDate, 없으면 마지막 날)
+  function examDaysText(state, e) {
+    const by = new Map();
+    (state.topics || []).forEach((t) => {
+      if (!t || t.examId !== e.id || t.parentId || t.kind === 'note') return;
+      const d = parseDate(t.examDate) ? t.examDate : parseDate(e.date) ? e.date : '';
+      if (!d) return;
+      if (!by.has(d)) by.set(d, []);
+      by.get(d).push(str(t.title, LIMIT.subject));
+    });
+    return [...by.keys()].sort().map((d, i) => `${i + 1}일차 ${d} ${by.get(d).join('·')}`).join(', ');
+  }
+
   function buildContext(state, now) {
     const today = Stats.dayKey(now);
     const subjName = (id) => { const s = state.subjects.find((x) => x.id === id); return s ? s.name : ''; };
@@ -172,7 +185,7 @@
     const exams = state.exams.filter((e) => e && (!parseDate(e.date) || daysBetween(today, e.date) >= -30)).slice(-LIMIT.exams).map((e, i) => {
       const k = 'e' + (i + 1);
       keys.exams[k] = e.id;
-      return { k, name: str(e.name, 40), date: parseDate(e.date) ? e.date : '' };
+      return { k, name: str(e.name, 40), date: parseDate(e.date) ? e.date : '', days: e.multi ? examDaysText(state, e) : '' };
     });
     // 일정: 어제부터 3주 안에 있는 것만, 가까운 날 순서로 (반복 일정은 한 줄)
     const evs = [];
@@ -217,7 +230,7 @@
       calendarText(ctx.today),
       `과목: ${ctx.subjects.length ? ctx.subjects.join(', ') : '(없음)'}`,
       'a) 안 끝낸 할 일' + (ctx.tasks.length ? ':\n' + ctx.tasks.map((t) => `${t.k} "${t.title}"${t.subject ? ' [' + t.subject + ']' : ''} ${t.due ? '날짜 ' + t.due : '날짜 없음'}`).join('\n') + (ctx.moreTasks ? `\n(이 밖에 ${ctx.moreTasks}개 더 있음)` : '') : ': 없음'),
-      'b) 시험' + (ctx.exams.length ? ': ' + ctx.exams.map((e) => `${e.k} "${e.name}" ${e.date || '날짜 없음'}`).join('; ') : ': 없음'),
+      'b) 시험' + (ctx.exams.length ? ': ' + ctx.exams.map((e) => `${e.k} "${e.name}" ${e.days ? `여러 날(${e.days}), 그날 시험을 본 과목은 끝난 과목` : e.date || '날짜 없음'}`).join('; ') : ': 없음'),
       'c) 일정(어제부터 3주 동안)' + (ctx.events.length ? ':\n' + ctx.events.map((e) => `${e.k} "${e.name}"${e.other ? ' [다른 일정]' : ''} ${e.repeat ? e.repeat + ' ' + e.time + ', 가장 가까운 날 ' + e.date : e.date + '(' + WD[weekdayOf(e.date)] + ') ' + e.time}`).join('\n') + (ctx.moreEvents ? `\n(이 밖에 ${ctx.moreEvents}개 더 있음)` : '') : ': 없음'),
       `복습 덱: ${ctx.decks.length ? ctx.decks.join(', ') : '(없음)'}`,
       `설정: 하루 목표 ${ctx.settings.dailyGoalMin}분, 집중 ${ctx.settings.focusMin}분, 휴식 ${ctx.settings.breakMin}분. 오늘 공부한 시간 ${ctx.todayMin}분.`,
@@ -293,13 +306,13 @@
   const INFO_MAX = 4000;
   const SEND_MAX = 23000; // 서버(worker/src/index.js MAX_CHARS 24000)가 받는 글 길이보다 조금 작게
   const APP_WORD = /(앱|어플|사용 ?설명서|업데이트|새 기능|만든 ?사람|누가 만들|개발자|이스터 ?에그|무슨 기능|어떤 기능)/;
-  const FEATURE_WORD = /(홈|탭|시험 ?(추가|날짜|일차|넣|등록|만들|과목)|범위|보드|화이트보드|플래너|할 ?일|타이머|스톱워치|잠금|집중|휴식|복습|플래시 ?카드|카드|덱|폴더|통계|달력|타임테이블|일정|그룹|채팅|친구|초대|응원|별명|로그인|계정|동기화|백업|설치|세컨드|테마|기능|목표|기록|버전)/;
+  const FEATURE_WORD = /(홈|탭|시험 ?(추가|날짜|일차|넣|등록|만들|과목)|(\d|몇) ?일차|일차(마다|별)|여러 ?날|끝난 시험|범위|보드|화이트보드|플래너|할 ?일|타이머|스톱워치|잠금|집중|휴식|복습|플래시 ?카드|카드|덱|폴더|통계|달력|타임테이블|일정|그룹|채팅|친구|초대|응원|별명|로그인|계정|동기화|백업|설치|세컨드|테마|기능|목표|기록|버전)/;
   const HOW_WORD = /(어떻게|어디|방법|는 ?법|할 수 있|왜|안 ?(돼|되|나와|나오|보여|보이|떠|뜨|열려|열리|켜져|켜지|들어가|남아|남)|없어졌|없어져|사라졌|사라져|설명해|가르쳐|뭐가 (있|달라|바뀌)|차이|(이|가|은|는|란) (뭐야|뭐예요|뭔가요|뭐지|무엇인가요))/;
   // 사용설명서 칸 제목 → 그 칸을 고를 낱말 (제목에 없는 칸은 제목 낱말로만 고른다)
   const MANUAL_HINTS = [
     [/처음/, /(처음|시험 ?(추가|날짜|넣|등록|만들)|시작하는 ?법|사용 ?법|쓰는 ?법|뭐 하는 앱|무슨 앱|어떤 앱|앱 ?소개|무슨 기능|어떤 기능|뭘 할 수|뭐 할 수)/g],
     [/^홈/, /(홈|오늘 공부|공부 시작하기|오늘 할 범위|연속)/g],
-    [/범위/, /(범위|보드|화이트보드|메모|쪽지|글 ?상자|형광펜|체크|승급|항목|단원|소요 ?시간|진행률|페이스|붙여 ?넣)/g],
+    [/범위/, /(범위|보드|화이트보드|메모|쪽지|글 ?상자|형광펜|체크|승급|항목|단원|소요 ?시간|진행률|페이스|붙여 ?넣|(\d|몇) ?일차|일차(마다|별)?|여러 ?날|끝난 시험|D-?day|디데이)/gi],
     [/플래너/, /(플래너|할 ?일|계획|미루|미뤄|장소|복습 ?줄|선생님|돌아보기|못 끝낸|주간)/g],
     [/타이머/, /(타이머|스톱워치|잠금|집중|휴식|타이머 없이|직접 기록|소리|알림|화면이 꺼)/g],
     [/복습/, /(복습|플래시 ?카드|카드|덱|폴더|말로|공식|단어장|간격 반복)/g],
@@ -748,6 +761,7 @@
     set_exam_date(a, state, ctx) {
       const ex = state.exams.find((x) => x.id === refId(ctx, 'exams', 'e', a.exam));
       if (!ex) return '날짜를 바꿀 시험을 찾지 못했어요';
+      if (ex.multi) return `'${ex.name}'은 여러 날에 나눠 보는 시험이에요. 범위 탭 ⋯ → 시험 이름·날짜·일차 바꾸기에서 일차마다 바꿔 주세요`;
       const date = goodDate(a.date, ctx.today, 30, 800);
       if (!date) return `'${ex.name}'의 새 날짜를 읽지 못했어요`;
       if (date === ex.date) return { skip: true };

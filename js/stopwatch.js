@@ -360,7 +360,11 @@
     const groups = [];
     for (const ex of exams) {
       const items = [];
-      kidsOf('root:' + ex.id).filter((c) => c.kind !== 'note' && c.title === subj.name).forEach((card) => {
+      // 여러 날에 나눠 보는 시험(4.8)은 이미 시험을 본 과목은 빼고, 그 과목의 일차를 묶음 제목에
+      const sx = ex.multi ? Scope.examState(ex, st.topics, tk, index) : null;
+      let day = null;
+      kidsOf('root:' + ex.id).filter((c) => c.kind !== 'note' && c.title === subj.name && (!sx || sx.open.has(c.id))).forEach((card) => {
+        if (sx && !day) day = sx.dayOf(card.id);
         (function walk(n, path) {
           const ks = kidsOf(n.id).filter((k) => k.kind !== 'note');
           if (!ks.length) {
@@ -370,7 +374,7 @@
           ks.forEach((k) => walk(k, n === card ? [] : path.concat(n.title)));
         })(card, []);
       });
-      if (items.length) groups.push({ exam: ex, items });
+      if (items.length) groups.push({ exam: ex, items, day });
     }
     return groups;
   }
@@ -414,7 +418,7 @@
         if (tasks.length && groups.length) opts.push({ head: '할 일' });
         tasks.forEach((t) => opts.push({ value: 'task:' + t.id, label: t.title, hint: taskHint(t) }));
         groups.forEach((g) => {
-          const dd = Scope.ddayLabel(g.exam.date, now());
+          const dd = g.day ? Scope.dayLabel(g.exam, g.day, now()) : Scope.ddayLabel(g.exam.date, now());
           opts.push({ head: '범위', sub: g.exam.name + (dd ? ' ' + dd : '') });
           g.items.forEach((it) => opts.push({ value: 'topic:' + it.n.id, label: it.n.title, hint: topicHint(it) }));
         });

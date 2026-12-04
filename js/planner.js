@@ -146,10 +146,12 @@
     const cells = P.weekKeys(key).map((k) => {
       const d = S.keyDate(k);
       const sum = P.daySummary(st.tasks, k);
-      const exam = st.exams.some((e) => e.date === k);
+      const on = P.examsOn(st.exams, k, st.topics);
+      const exam = on.length > 0;
+      const tag = exam ? (on[0].day ? `${on[0].day.n}일차` : '시험') : ''; // 여러 날 시험은 '3일차'
       const cls = ['pl-day', k === key ? 'on' : '', k === tk ? 'today' : '', d.getDay() === 0 ? 'sun' : '', exam ? 'exam' : ''].filter(Boolean).join(' ');
-      const label = `${d.getMonth() + 1}월 ${d.getDate()}일 ${P.WD[d.getDay()]}요일${k === tk ? ', 오늘' : ''}${exam ? ', 시험' : ''}${sum.total ? `, 할 일 ${sum.total}개${sum.done ? ` 중 ${sum.done}개 끝냄` : ''}` : ''}`;
-      return `<button type="button" class="${cls}" data-pl-day="${k}" aria-pressed="${k === key}" aria-label="${label}"><span>${k === tk ? '오늘' : exam ? '시험' : P.WD[d.getDay()]}</span><b>${d.getDate()}</b><i class="pl-dots" aria-hidden="true">${dotsHTML(k, 5)}</i></button>`;
+      const label = `${d.getMonth() + 1}월 ${d.getDate()}일 ${P.WD[d.getDay()]}요일${k === tk ? ', 오늘' : ''}${exam ? `, ${on.map((x) => P.examDayName(x)).join(', ')} 시험` : ''}${sum.total ? `, 할 일 ${sum.total}개${sum.done ? ` 중 ${sum.done}개 끝냄` : ''}` : ''}`;
+      return `<button type="button" class="${cls}" data-pl-day="${k}" aria-pressed="${k === key}" aria-label="${esc(label)}"><span>${k === tk ? '오늘' : exam ? tag : P.WD[d.getDay()]}</span><b>${d.getDate()}</b><i class="pl-dots" aria-hidden="true">${dotsHTML(k, 5)}</i></button>`;
     }).join('');
     return navHTML(key, false) + `<div class="pl-days">${cells}</div>`;
   }
@@ -158,9 +160,13 @@
     const st = store.get();
     const tk = today();
     const sum = P.daySummary(st.tasks, key);
-    const ex = P.nextExam(st.exams, key);
+    const ex = P.nextExam(st.exams, key, st.topics);
     const note = P.noteOf(st, key);
-    const dd = ex ? `<span class="pl-dday" title="${esc(ex.exam.name)} · ${P.dayTitle(ex.exam.date)}">${esc(ex.exam.name)} ${P.ddayText(ex.days)}</span>` : '';
+    // 여러 날 시험: 그날이 시험 날이면 '시험 3일차 · 국어', 아니면 '기말고사 3일차 D-3'
+    const subj = ex && ex.day ? ex.day.cards.map((c) => c.title).join('·') : '';
+    const dd = !ex ? '' : ex.day && ex.days === 0
+      ? `<span class="pl-dday" title="${esc(ex.exam.name)} · ${P.dayTitle(ex.day.date)}">시험 ${ex.day.n}일차 · ${esc(subj)}</span>`
+      : `<span class="pl-dday" title="${esc(ex.exam.name)}${subj ? ' · ' + esc(subj) : ''} · ${P.dayTitle(ex.day ? ex.day.date : ex.exam.date)}">${esc(ex.exam.name)}${ex.day ? ` ${ex.day.n}일차` : ''} ${P.ddayText(ex.days)}</span>`;
     const goalLabel = key === tk ? '오늘의 목표' : '이날의 목표';
     const goal = goalEdit === key
       ? `<form class="pl-goal-edit" data-pl-goal-form><label for="pl-goal-in">${goalLabel}</label><span class="pl-goal-row"><input id="pl-goal-in" maxlength="80" autocomplete="off" enterkeyhint="done" value="${esc(note.goal)}" placeholder="예: 수학 3단원 끝내기"><button class="btn primary sm" type="submit">저장</button></span></form>`
@@ -243,10 +249,10 @@
     const keys = P.weekKeys(key);
     let n = 0, done = 0, plan = 0;
     keys.forEach((k) => { const s = P.daySummary(st.tasks, k); n += s.total; done += s.done; plan += s.planMin; });
-    const ex = P.nextExam(st.exams, tk);
+    const ex = P.nextExam(st.exams, tk, st.topics, true); // 오늘 본 일차는 끝난 것으로 (여러 날 시험)
     const rows = keys.map((k) => {
       const d = S.keyDate(k), sum = P.daySummary(st.tasks, k);
-      const exams = st.exams.filter((e) => e.date === k);
+      const exams = P.examsOn(st.exams, k, st.topics);
       const evs = S.forDay(st.events || [], k).map((o) => `<span>${ic('clock')}${S.fmtHM(S.parseHM(o.ev.start))} ${esc(window.Events ? window.Events.nameOf(o.ev) : o.ev.title || '공부')}</span>`).join('');
       const lis = sortOf(sum.list).list.map((t) => {
         const m = P.markOf(t);
@@ -257,12 +263,12 @@
       const badge = k === tk ? '<em>오늘</em>' : sum.total ? `<small>${k < tk ? `${sum.done}/${sum.total}` : `${sum.total}개`}</small>` : '';
       return `<div class="pl-wd${k === tk ? ' today' : ''}${k < tk ? ' past' : ''}${d.getDay() === 0 ? ' sun' : ''}" data-pl-wd="${k}">` +
         `<button type="button" class="pl-wd-date" data-pl-open="${k}" aria-label="${P.dayTitle(k)} 하루 보기"><span>${P.WD[d.getDay()]}</span><b>${d.getDate()}</b>${badge}</button>` +
-        `<div class="pl-wd-main">${exams.map((e) => `<p class="pl-wd-exam">시험 · ${esc(e.name)}</p>`).join('')}${evs ? `<div class="pl-wev">${evs}</div>` : ''}${lis ? `<ul>${lis}</ul>` : ''}` +
+        `<div class="pl-wd-main">${exams.map((x) => `<p class="pl-wd-exam">시험 · ${esc(P.examDayName(x))}${x.day ? ` · ${esc(x.day.cards.map((c) => c.title).join('·'))}` : ''}</p>`).join('')}${evs ? `<div class="pl-wev">${evs}</div>` : ''}${lis ? `<ul>${lis}</ul>` : ''}` +
         `<button type="button" class="pl-wd-add" data-pl-add="${k}">＋ ${sum.total ? '추가' : '할 일 넣기'}</button></div></div>`;
     }).join('');
     setHTML($('#pl-week'), navHTML(key, true) +
       `<p class="pl-wk-sum"><b>할 일 ${done} / ${n}</b>${plan ? `<span>계획 ${fm(plan)}</span>` : ''}</p>` +
-      (ex ? `<p class="pl-wk-exam"><span class="pl-dday">시험</span>${esc(ex.exam.name)} <b>${P.ddayText(ex.days)}</b><span class="muted">· ${P.dayTitle(ex.exam.date)}</span></p>` : '') +
+      (ex ? `<p class="pl-wk-exam"><span class="pl-dday">시험</span>${esc(ex.exam.name)}${ex.day ? ` ${ex.day.n}일차` : ''} <b>${P.ddayText(ex.days)}</b><span class="muted">· ${P.dayTitle(ex.day ? ex.day.date : ex.exam.date)}</span></p>` : '') +
       `<div class="pl-wds">${rows}</div>`);
   }
 
@@ -332,7 +338,7 @@
     let cur = S.isKey(opts.sel) ? opts.sel : viewKey();
     let vy = +cur.slice(0, 4), vm = +cur.slice(5, 7) - 1;
     const st = store.get();
-    const examOn = (k) => st.exams.filter((e) => e.date === k);
+    const examOn = (k) => P.examsOn(st.exams, k, st.topics);
     const body = () => {
       const first = new Date(vy, vm, 1).getDay();
       const last = new Date(vy, vm + 1, 0).getDate();
@@ -345,11 +351,11 @@
         const ex = examOn(k);
         const n = P.daySummary(st.tasks, k).total;
         const cls = ['pl-md', k === cur ? 'on' : '', k === tk ? 'today' : '', wd === 0 ? 'sun' : '', ex.length ? 'exam' : '', k < tk ? 'past' : ''].filter(Boolean).join(' ');
-        h += `<button type="button" class="${cls}" data-pl-md="${k}" aria-pressed="${k === cur}" aria-label="${vm + 1}월 ${d}일 ${P.WD[wd]}요일${k === tk ? ', 오늘' : ''}${ex.length ? ', 시험' : ''}${n ? `, 할 일 ${n}개` : ''}"><b>${d}</b>${ex.length ? '<em>시험</em>' : `<i class="pl-dots" aria-hidden="true">${dotsHTML(k, 4)}</i>`}</button>`;
+        h += `<button type="button" class="${cls}" data-pl-md="${k}" aria-pressed="${k === cur}" aria-label="${vm + 1}월 ${d}일 ${P.WD[wd]}요일${k === tk ? ', 오늘' : ''}${ex.length ? ', 시험' : ''}${n ? `, 할 일 ${n}개` : ''}"><b>${d}</b>${ex.length ? `<em>${ex[0].day ? ex[0].day.n + '일차' : '시험'}</em>` : `<i class="pl-dots" aria-hidden="true">${dotsHTML(k, 4)}</i>`}</button>`;
       }
       const s = P.daySummary(st.tasks, cur);
       const ex = examOn(cur);
-      h += `</div><div class="pl-mfoot"><span><b>${P.dayTitle(cur)}</b>${ex.length ? esc(ex.map((e) => e.name).join(', ')) + ' 시험 · ' : ''}${s.total ? `할 일 ${s.total}개${s.planMin ? ' · 계획 ' + fm(s.planMin) : ''}` : '할 일 없음'}</span>` +
+      h += `</div><div class="pl-mfoot"><span><b>${P.dayTitle(cur)}</b>${ex.length ? esc(ex.map((x) => P.examDayName(x) + (x.day ? ' ' + x.day.cards.map((c) => c.title).join('·') : '')).join(', ')) + ' 시험 · ' : ''}${s.total ? `할 일 ${s.total}개${s.planMin ? ' · 계획 ' + fm(s.planMin) : ''}` : '할 일 없음'}</span>` +
         `<button type="button" class="btn primary sm" data-pl-mok>${esc(opts.ok || '이날 열기')}</button></div></div>`;
       return h;
     };
@@ -812,8 +818,8 @@
     }
     const chosen = new Set();
     const okText = () => (chosen.size ? `${chosen.size}개를 ${withJosa(key, '에/에')} 넣기` : '넣을 범위를 골라 주세요');
-    const body = groups.map((g) => `<p class="ui-group pl-sc-exam">${esc(g.exam.name)}${g.days !== null ? ` <small>${P.ddayText(g.days)}</small>` : ''}</p>` +
-      g.cards.map((c) => `<p class="pl-sc-card"><i class="dot" style="background:${esc(c.card.color || '#888')}"></i>${esc(c.card.title)}</p>` +
+    const body = groups.map((g) => `<p class="ui-group pl-sc-exam">${esc(g.exam.name)}${g.days !== null ? ` <small>${g.day ? `다음 ${g.day.n}일차 ` : ''}${P.ddayText(g.days)}</small>` : ''}</p>` +
+      g.cards.map((c) => `<p class="pl-sc-card"><i class="dot" style="background:${esc(c.card.color || '#888')}"></i>${esc(c.card.title)}${c.day ? ` <small>${c.day.n}일차 · ${P.shortDay(c.day.date)}</small>` : ''}</p>` +
         c.items.map((it) => {
           const hint = [it.path.join(' · '), it.left ? '남은 ' + fm(it.left) : '', it.planned !== null ? (it.planned ? P.shortDay(it.planned) + '에 넣어 둠' : '날짜 없이 넣어 둠') : ''].filter(Boolean).join(' · ');
           return `<button type="button" class="pl-sc-item${it.planned !== null ? ' planned' : ''}" data-pl-sc="${esc(it.n.id)}" role="checkbox" aria-checked="false"><span class="pl-sc-box">${ic('check')}</span><span class="pl-sc-text"><b>${esc(it.n.title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</span></button>`;

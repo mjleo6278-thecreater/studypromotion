@@ -35,12 +35,34 @@
     if (n === -1) return '어제';
     return n > 0 ? `${n}일 뒤` : `${-n}일 전`;
   }
-  // 그날 기준으로 가장 가까운 시험(그날이나 그 뒤). { exam, days } 또는 null
-  function nextExam(exams, key) {
+  // 그날 기준으로 가장 가까운 시험(그날이나 그 뒤). { exam, days, day } 또는 null
+  //  topics를 주면 여러 날에 나눠 보는 시험(4.8)은 일차마다 따로 본다: day = { n, date, cards } (그날이나 그 뒤의 가장 가까운 일차)
+  //  upcoming: 오늘부터 앞으로 볼 시험 (여러 날 시험은 그날 본 과목은 끝난 것이라 다음 날부터)
+  function nextExam(exams, key, topics, upcoming) {
     let best = null;
-    (exams || []).forEach((e) => { if (e && S.isKey(e.date) && e.date >= key && (!best || e.date < best.date)) best = e; });
-    return best ? { exam: best, days: S.daysBetween(key, best.date) } : null;
+    (exams || []).forEach((e) => {
+      if (!e) return;
+      if (e.multi && topics) {
+        const d = Scope.examDays(e, topics).find((x) => (upcoming ? x.date > key : x.date >= key));
+        if (d && (!best || d.date < best.date)) best = { exam: e, date: d.date, day: d };
+        return;
+      }
+      if (S.isKey(e.date) && e.date >= key && (!best || e.date < best.date)) best = { exam: e, date: e.date, day: null };
+    });
+    return best ? { exam: best.exam, days: S.daysBetween(key, best.date), day: best.day } : null;
   }
+  // 그날 보는 시험 [{ exam, day }] (day: 여러 날 시험의 일차 { n, date, cards }, 하루짜리는 null)
+  function examsOn(exams, key, topics) {
+    const out = [];
+    (exams || []).forEach((e) => {
+      if (!e) return;
+      if (e.multi && topics) { const d = Scope.examDays(e, topics).find((x) => x.date === key); if (d) out.push({ exam: e, day: d }); }
+      else if (e.date === key) out.push({ exam: e, day: null });
+    });
+    return out;
+  }
+  // '기말고사 3일차' / '기말고사'
+  const examDayName = (x) => (x.day ? `${x.exam.name} ${x.day.n}일차` : x.exam.name);
   const ddayText = (n) => (n === 0 ? 'D-day' : 'D-' + n);
   // 그 주의 날짜 7개 (월요일부터)
   const weekKeys = (key) => { const ws = S.weekStart(key); return [0, 1, 2, 3, 4, 5, 6].map((i) => S.shiftKey(ws, i)); };
@@ -478,7 +500,10 @@
     const out = [];
     exams.forEach((ex) => {
       const cards = [];
+      // 여러 날 시험(4.8)은 이미 본 과목을 빼고, 다음에 볼 일차를 묶음 제목에
+      const sx = ex.multi ? Scope.examState(ex, topics, today, index) : null;
       kidsOf('root:' + ex.id).forEach((card) => {
+        if (sx && !sx.open.has(card.id)) return;
         const items = [];
         (function walk(n, path) {
           const ks = kidsOf(n.id);
@@ -491,9 +516,10 @@
           }
           ks.forEach((k) => walk(k, n === card ? [] : path.concat(n.title)));
         })(card, []);
-        if (items.length) cards.push({ card, items });
+        if (items.length) cards.push({ card, items, day: sx ? sx.dayOf(card.id) : null });
       });
-      if (cards.length) out.push({ exam: ex, days: S.isKey(ex.date) ? S.daysBetween(today, ex.date) : null, cards });
+      const near = sx && sx.next ? sx.next.date : ex.date;
+      if (cards.length) out.push({ exam: ex, days: S.isKey(near) ? S.daysBetween(today, near) : null, day: sx ? sx.next : null, cards });
     });
     return out;
   }
@@ -585,7 +611,7 @@
   }
 
   const api = {
-    WD, REP_MAX, dayTitle, shortDay, relDay, nextExam, ddayText, weekKeys,
+    WD, REP_MAX, dayTitle, shortDay, relDay, nextExam, examsOn, examDayName, ddayText, weekKeys,
     dayTasks, undated, overdue, daySummary, studyMinutes, taskMinutes, taskColor,
     repeatDates, repText, defaultUntil, makeTasks, seriesFrom, editTask, moveTask, carryOver, restoreMoves, carryChoices, fromText, sameTask, twinOn,
     topicComplete, linkState, syncLinked, setDone, topicTask, scopeChoices, noteOf, setNote,

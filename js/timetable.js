@@ -266,7 +266,8 @@
       const minutes = st.sessions.filter((x) => x.minutes > 0 && Stats.dayKey(x.endedAt) === key).reduce((a, x) => a + x.minutes, 0) +
         (lv ? Math.max(0, Math.floor((Math.min(lv.to, d1) - Math.max(lv.from, d0)) / 60000)) : 0);
       const due = st.tasks.filter((t) => !t.done && t.due === key).length;
-      const exams = st.exams.filter((e) => e.date === key);
+      // 그날 보는 시험 [{ exam, day }] (여러 날에 나눠 보는 시험은 일차 day, plan.js examsOn)
+      const exams = window.Plan ? window.Plan.examsOn(st.exams, key, st.topics) : st.exams.filter((e) => e.date === key).map((e) => ({ exam: e, day: null }));
       return { key, d0, d1, mid, plans, acts, minutes, due, exams };
     });
     return { keys, days };
@@ -287,7 +288,8 @@
     const y = (ms, d) => ((ms - d.mid) / 3600000 - lo) * HH;
     const head = '<span class="wk-corner"></span>' + w.days.map((d) => {
       const dd = keyDate(d.key);
-      const badge = d.exams.length ? `<span class="wk-badge ex">${esc(d.exams[0].name)}</span>` : d.due ? `<span class="wk-badge">할 일 ${d.due}</span>` : '<span class="wk-badge"></span>';
+      const x0 = d.exams[0];
+      const badge = x0 ? `<span class="wk-badge ex" title="${esc(x0.exam.name)}${x0.day ? ` ${x0.day.n}일차 · ${esc(x0.day.cards.map((c) => c.title).join('·'))}` : ''}">${x0.day ? `${x0.day.n}일차` : esc(x0.exam.name)}</span>` : d.due ? `<span class="wk-badge">할 일 ${d.due}</span>` : '<span class="wk-badge"></span>';
       return `<button type="button" class="wk-dh${d.key === tk ? ' today' : ''}" data-wk-day="${d.key}" aria-label="${dayTitle(d.key)} 하루 보기">${WEEK[dd.getDay()]}<b>${dd.getDate()}</b>${badge}</button>`;
     }).join('');
     let hours = `<div class="wk-hours" style="height:${H}px" aria-hidden="true">`;
@@ -333,9 +335,12 @@
       : `<span class="muted">${label} 공부</span> <b>${fm(studied)}</b>${planned ? `<span class="muted"> · 계획한 공부 ${fm(planned)}</span>` : ''}`;
     // 다가오는 시험 하나 (이 주와 상관없이 가장 가까운 시험)
     const tk = today();
-    const ex = st.exams.filter((e) => e.date && e.date >= tk).sort((x, y) => (x.date < y.date ? -1 : 1))[0];
+    // 여러 날에 나눠 보는 시험은 오늘이나 그 뒤의 가장 가까운 일차 (plan.js nextExam)
+    const nx = window.Plan ? window.Plan.nextExam(st.exams, tk, st.topics, true) : null;
+    const ex = nx ? nx.exam : st.exams.filter((e) => e.date && e.date >= tk).sort((x, y) => (x.date < y.date ? -1 : 1))[0];
+    const exDate = nx && nx.day ? nx.day.date : ex && ex.date;
     $('#wk-exam').hidden = !ex;
-    if (ex) $('#wk-exam').innerHTML = `<span class="wk-ex-tag">시험</span> ${esc(ex.name)} <b>${esc(Scope.ddayLabel(ex.date, now()))}</b> <span class="muted">· ${dayTitle(ex.date)}</span>`;
+    if (ex) $('#wk-exam').innerHTML = `<span class="wk-ex-tag">시험</span> ${esc(ex.name)}${nx && nx.day ? ` ${nx.day.n}일차` : ''} <b>${esc(Scope.ddayLabel(exDate, now()))}</b> <span class="muted">· ${dayTitle(exDate)}${nx && nx.day ? ' · ' + esc(nx.day.cards.map((c) => c.title).join('·')) : ''}</span>`;
     $('#wk-grid').innerHTML = weekHTML(w);
   }
 

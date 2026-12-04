@@ -10,6 +10,8 @@
   const { store, $, $$, esc, toast, ask, uid } = A;
   const fm = (m) => Stats.formatMinutes(m);
   let paceOpen = false;
+  let pastOpen = false; // 여러 날 시험: 목록 맨 아래 '끝난 시험' 펼침
+  let sx = null;        // 여러 날 시험의 오늘 상태 (Scope.examState, renderBar에서 채움)
 
   const WORLD_W = 12000;
   const WORLD_H = 8000;
@@ -273,7 +275,7 @@
       : pc ? (pc.days > 0 ? `하루 ${pc.perDay}개씩` : `남은 ${pc.perDay}개`) : '';
     return `<div class="sl-head">
       <div class="sl-prog"><span class="pawn-track" aria-label="전체 진행률 ${p.pct}%">${A.pawnTrack(p.pct)}</span>
-        <b>${p.total ? (p.timeTotal ? `${p.pct}% · 남은 ${fm(p.timeLeft)}` : `${p.done}/${p.total} · ${p.pct}%`) : '아직 공부할 내용이 없어요'}</b>${pace ? `<span class="sl-pace">${pace}</span>` : ''}</div>
+        <b>${sx && sx.closed && sx.open.size ? `남은 ${sx.open.size}과목 ` : ''}${p.total ? (p.timeTotal ? `${p.pct}% · 남은 ${fm(p.timeLeft)}` : `${p.done}/${p.total} · ${p.pct}%`) : '아직 공부할 내용이 없어요'}</b>${pace ? `<span class="sl-pace">${pace}</span>` : ''}</div>
       <div class="sl-actions">
         <button class="chip" type="button" data-list-act="add-subject">＋ 과목</button>
         <button class="chip" type="button" data-list-act="paste">목록 붙여넣기</button>
@@ -326,7 +328,8 @@
     const adding = addTarget === c.id && mode !== 'list';
     const doneAll = p.state === 'all';
     const listMode = mode === 'list';
-    return `<div class="bcard s-${p.state}${doneAll ? ' complete' : ''}${folded ? ' folded' : ''}" data-id="${esc(c.id)}" style="${style}">
+    const shut = !!sx && !sx.open.has(c.id); // 여러 날 시험에서 이미 본 과목
+    return `<div class="bcard s-${p.state}${doneAll ? ' complete' : ''}${folded ? ' folded' : ''}${shut ? ' xd-shut' : ''}" data-id="${esc(c.id)}" style="${style}">
       <div class="bcard-head" data-drag="${esc(c.id)}">
         ${kids.length ? `<button class="btoggle" data-collapse="${esc(c.id)}" aria-label="${folded ? '펼치기' : '접기'}" aria-expanded="${!folded}">${folded ? '▸' : '▾'}</button>` : ''}
         ${checkBtn(c.id, p.state, c.title)}
@@ -334,12 +337,52 @@
         ${flagsHtml(c)}
         <button class="bmenu" data-menu="${esc(c.id)}" aria-label="${esc(c.title)} 메뉴">⋯</button>
       </div>
+      ${sx && !listMode ? cardDayHtml(c, shut) : ''}
       <div class="bcard-prog"><div class="bbar"><div style="width:${p.pct}%"></div></div><span>${!kids.length ? (c.done ? '완료 ✓' : '아직 공부할 내용이 없어요') : p.timeTotal ? `${p.pct}% · 남은 ${fm(p.timeLeft)}` : `${p.done}/${p.total} · ${p.pct}%`}</span></div>
       ${list || adding ? `<ul class="btree">${list}${adding ? addRow(c.id, c.title) : ''}</ul>` : ''}
       ${onlyLeft && kids.length && !list && !adding && !folded ? '<p class="bcard-done muted">이 과목은 다 끝냈어요</p>' : ''}
       ${folded ? '' : listMode ? addFormHtml(c.id) : `<button class="badd" data-add="${esc(c.id)}">＋ 공부할 내용 추가</button>`}
       ${doneAll ? '<div class="bstamp" aria-hidden="true">♛ 승급</div>' : ''}
     </div>`;
+  }
+
+  // 보드 보기의 과목 카드 머리 아래 '3일차 · 12/7 (월) · D-3' (여러 날 시험)
+  function cardDayHtml(c, shut) {
+    const d = sx.dayOf(c.id);
+    if (!d) return '';
+    const dt = new Date(d.date + 'T12:00');
+    return `<div class="bday${shut ? ' shut' : ''}">${d.n}일차 · ${dt.getMonth() + 1}/${dt.getDate()} (${'일월화수목금토'[dt.getDay()]})${shut ? ' · 시험 끝' : ' · ' + Scope.ddayLabel(d.date, Date.now())}</div>`;
+  }
+
+  // 목록 보기의 과목 카드 (여러 날 시험은 일차별로 묶고, 이미 본 과목은 맨 아래 '끝난 시험'에 접는다)
+  function subjectListHtml(subjects, index) {
+    if (!sx || !sx.days.length) return subjects.map((c) => cardHtml(c, index)).join('');
+    const now = Date.now();
+    const ex = exam();
+    const placed = new Set();
+    const group = (d) => {
+      const list = subjects.filter((c) => d.cards.some((x) => x.id === c.id));
+      list.forEach((c) => placed.add(c.id));
+      if (!list.length) return '';
+      const dt = new Date(d.date + 'T12:00');
+      const shut = !list.some((c) => sx.open.has(c.id));
+      const badge = shut ? (d.date === Scope.dayKeyOf(now) ? '오늘 · 끝' : '끝') : Scope.ddayLabel(d.date, now);
+      return `<div class="xd-grp${shut ? ' shut' : ''}" data-day="${esc(d.date)}"><p class="xd-group"><b>${d.n}일차</b> <small>${dt.getMonth() + 1}월 ${dt.getDate()}일 (${'일월화수목금토'[dt.getDay()]})</small><span class="badge${shut ? ' zero' : ''}">${badge}</span></p>` +
+        list.map((c) => cardHtml(c, index)).join('') + '</div>';
+    };
+    const openDays = sx.days.filter((d) => d.cards.some((c) => sx.open.has(c.id)));
+    const shutDays = sx.days.filter((d) => !openDays.includes(d));
+    let html = openDays.map(group).join('');
+    const rest = subjects.filter((c) => !placed.has(c.id) && !shutDays.some((d) => d.cards.some((x) => x.id === c.id)));
+    html += rest.map((c) => cardHtml(c, index)).join('');
+    if (shutDays.length) {
+      const n = shutDays.reduce((a, d) => a + d.cards.length, 0);
+      const nums = shutDays.map((d) => d.n);
+      const range = nums.length > 1 && nums[nums.length - 1] - nums[0] === nums.length - 1 ? `${nums[0]}~${nums[nums.length - 1]}` : nums.join('·');
+      html += `<button type="button" class="xd-past" data-past-toggle aria-expanded="${pastOpen}"><span>끝난 시험 · ${range}일차</span><b>${n}과목</b><span class="xd-past-more">${pastOpen ? '접기 ▴' : '펼치기 ▾'}</span></button>`;
+      if (pastOpen) html += shutDays.map(group).join('');
+    }
+    return html;
   }
 
   // 메모 한 장: 누르면 그 자리에서 고친다. 끌어서 옮기고, 오른쪽 아래 모서리를 끌어 폭을 바꾼다
@@ -382,15 +425,21 @@
     const s = st();
     $('#bb-exam').innerHTML = s.exams.map((e) => `<option value="${esc(e.id)}"${e.id === examId ? ' selected' : ''}>${esc(e.name)}</option>`).join('') + '<option value="__new">＋ 새 시험…</option>';
     const ex = exam();
-    const p = Scope.examProgress(s.topics, examId);
-    const dd = ex ? Scope.ddayLabel(ex.date, Date.now()) : '';
+    const now = Date.now();
+    // 여러 날에 나눠 보는 시험: D-day는 다음 일차, 진행률·시간 계획은 아직 안 본 과목만 (scope.js)
+    sx = ex && ex.multi ? Scope.examState(ex, s.topics, Scope.dayKeyOf(now)) : null;
+    const p = ex ? Scope.progressOf(s.topics, ex, now) : Scope.examProgress(s.topics, examId);
+    const dd = ex ? Scope.examLabel(ex, s.topics, now) : '';
+    const near = sx ? (sx.next || sx.todayDay || { date: ex.date }).date : ex && ex.date;
+    const untilNear = Scope.daysUntil(near, now);
     $('#bb-dday').textContent = dd;
     $('#bb-dday').hidden = !dd;
-    $('#bb-dday').classList.toggle('soon', !!ex && Scope.daysUntil(ex.date, Date.now()) !== null && Scope.daysUntil(ex.date, Date.now()) <= 7 && Scope.daysUntil(ex.date, Date.now()) >= 0);
-    const plan = ex ? Scope.timePlan(p, ex, Date.now(), studiedToday()) : null;
-    const pc = ex && !plan ? Scope.pace(p.total - p.done, ex.date, Date.now()) : null;
+    $('#bb-dday').title = ex ? '눌러서 시험 날짜·일차 바꾸기' : '';
+    $('#bb-dday').classList.toggle('soon', untilNear !== null && untilNear <= 7 && untilNear >= 0);
+    const plan = ex ? Scope.timePlanOf(s.topics, ex, now, studiedToday()) : null;
+    const pc = ex && !plan ? Scope.paceOf(s.topics, ex, now) : null;
     $('#bb-pace').textContent = plan ? (plan.finished ? '다 끝냈어요' : plan.days > 0 ? `하루 ${fm(plan.perDay)}씩` : `남은 ${fm(plan.left)}`) : pc ? (pc.days > 0 ? `하루 ${pc.perDay}개씩` : `남은 ${pc.perDay}개`) : '';
-    $('#bb-pace').title = pc && pc.days > 0 ? `시험까지 ${pc.days}일, 남은 항목 ${p.total - p.done}개` : '';
+    $('#bb-pace').title = pc && pc.days > 0 ? `${sx ? '다음 시험' : '시험'}까지 ${pc.days}일, 남은 항목 ${p.total - p.done}개` : '';
     $('#bb-pace').hidden = !plan && !pc;
     renderPace(plan, p);
     $('#bb-track').innerHTML = A.pawnTrack(p.pct);
@@ -427,14 +476,17 @@
       return;
     }
     el.hidden = false;
-    const dday = plan.days > 0 ? `시험까지 ${plan.days}일` : plan.days === 0 ? '오늘 시험' : '시험 끝';
+    const ex = exam();
+    const dday = plan.parts && plan.next ? `다음 시험 ${esc(Scope.dayLabel(ex, plan.next, Date.now()))} ${esc(plan.next.cards.map((c) => c.title).join('·'))}`
+      : plan.days > 0 ? `시험까지 ${plan.days}일` : plan.days === 0 ? '오늘 시험' : '시험 끝';
     const today = plan.finished ? '모든 범위를 끝냈어요 ♛'
       : plan.todayLeft ? `오늘 할 양 <b>${fm(plan.todayLeft)}</b> 남음` : '오늘 할 양 <b>완료 ✓</b>';
     const behind = !plan.finished && plan.behind > 0 ? `<span class="bp-behind">밀린 양 ${fm(plan.behind)}</span>` : '';
     el.innerHTML = `<button class="bp-row" id="bp-toggle" aria-expanded="${paceOpen}">
         <span>${A.ic('timer')} ${today}</span>${behind}<span class="muted">${dday}</span><span class="bp-more">${paceOpen ? '접기 ▴' : '자세히 ▾'}</span>
       </button>
-      ${paceOpen ? `<div class="bp-grid">
+      ${paceOpen && plan.parts ? partsHtml(plan) : ''}
+      ${paceOpen && !plan.parts ? `<div class="bp-grid">
         <div><small>전체 소요시간</small><b>${fm(plan.total)}</b><small>${p.noEst ? `시간 안 적은 항목 ${p.noEst}개` : '모든 항목 기준'}</small></div>
         <div><small>한 만큼</small><b>${plan.pct}%</b><small>${fm(plan.done)} 함</small></div>
         <div><small>남은 시간</small><b>${fm(plan.left)}</b><small>${100 - plan.pct}% 남음</small></div>
@@ -442,6 +494,20 @@
         <div><small>하루 기본 페이스</small><b>${fm(plan.basePerDay)}</b><small>처음 계획대로라면</small></div>
         <div class="${plan.behind ? 'warn' : ''}"><small>${plan.behind ? '밀려서 필요한 페이스' : '지금 필요한 페이스'}</small><b>${fm(plan.perDay)}</b><small>${plan.extraPerDay ? `하루 ${fm(plan.extraPerDay)} 더` : '계획대로 가고 있어요'}</small></div>
       </div>` : ''}`;
+  }
+
+  // 여러 날 시험의 '자세히': 안 본 과목마다 남은 시간과 오늘 몫 (시험이 가까운 과목부터)
+  function partsHtml(plan) {
+    const ex = exam();
+    const now = Date.now();
+    const rows = plan.parts.map((x) => {
+      const day = sx ? sx.dayOf(x.cardId) : null;
+      return `<div class="xd-pg-row${x.left <= 0 ? ' done' : ''}"><span class="xd-pg-nm" style="--c:${esc(x.color || '#8f8f8f')}">${esc(x.title)} <small>${esc(Scope.dayLabel(ex, day || { n: x.n, date: x.date }, now))}</small></span>` +
+        `<span class="xd-pg-lf">${x.left > 0 ? '남은 ' + fm(x.left) : '다 끝냄 ♛'}</span><span class="xd-pg-td">${x.left > 0 ? (x.todayLeft > 0 ? '오늘 ' + fm(x.todayLeft) : '오늘 몫 ✓') : ''}</span></div>`;
+    }).join('');
+    const shut = sx ? sx.days.filter((d) => !d.cards.some((c) => sx.open.has(c.id))) : [];
+    const shutText = shut.length ? ` 시험이 끝난 ${shut.map((d) => d.n).join('·')}일차 과목은 빠져요.` : '';
+    return `<div class="xd-pg">${rows}<p class="xd-pg-sum">과목마다 시험 전날까지 남은 양을 날수로 나눠 더했어요.${shutText}${plan.behind ? ` 밀린 양은 처음 계획보다 늦은 만큼이에요.` : ''}</p></div>`;
   }
 
   $('#board-pace').addEventListener('click', (e) => {
@@ -518,9 +584,8 @@
       setToolClass();
       const ex0 = exam();
       if (ex0) {
-        const pp = Scope.examProgress(st().topics, examId);
         const copy = Object.assign({}, ex0);
-        if (Scope.touchPlan(copy, pp, Date.now())) {
+        if (Scope.touchExam(copy, st().topics, Date.now())) {
           store.update((s) => { const e = s.exams.find((x) => x.id === examId); e.planStart = copy.planStart; e.paceSnap = copy.paceSnap; }, { silent: true });
         }
       }
@@ -531,7 +596,7 @@
       if (list) {
         const subjects = cards.filter((c) => c.kind !== 'note');
         const notes = cards.filter((c) => c.kind === 'note');
-        cardsEl.innerHTML = listHeadHtml(info) + subjects.map((c) => cardHtml(c, index)).join('') +
+        cardsEl.innerHTML = listHeadHtml(info) + subjectListHtml(subjects, index) +
           notes.map((c) => cardHtml(c, index)).join('') + pickerHtml(cards);
       } else {
         cardsEl.innerHTML = cards.map((c) => cardHtml(c, index)).join('') ||
@@ -654,6 +719,7 @@
 
   /* ---------- 체크·접기·추가·이름 바꾸기 ---------- */
   cardsEl.addEventListener('click', (e) => {
+    if (e.target.closest('[data-past-toggle]')) { pastOpen = !pastOpen; render(); return; }
     const sub = e.target.closest('[data-subject-add]');
     if (sub) { addSubjectCards([sub.dataset.subjectAdd]); return; }
     const la = e.target.closest('[data-list-act]');
@@ -1358,7 +1424,7 @@
     if (!examId) return;
     menu.innerHTML = [
       ['new-exam', '새 시험 만들기'],
-      ['edit-exam', '시험 이름·날짜·과목 바꾸기'],
+      ['edit-exam', '시험 이름·날짜·일차 바꾸기'],
       ['add-subject', '과목 추가'],
       ['paste', '범위 목록 붙여넣기'],
       store.canUndo() ? ['undo', '되돌리기'] : null,
@@ -1419,6 +1485,7 @@
   });
 
   $('#bb-exam-edit').addEventListener('click', () => examId && openExamDialog(examId));
+  $('#bb-dday').addEventListener('click', () => examId && openExamDialog(examId));
   $('#bb-paste').addEventListener('click', openPaste);
   $('#bb-add-card').addEventListener('click', () => openSubjectAdd());
 
@@ -1567,6 +1634,244 @@
   const wizard = subjectToggle($('#ex-subjects'), $('#ex-subject-custom'), $('#ex-subject-add'));
   const dlgSubjects = subjectToggle($('#ee-subjects'), $('#ee-subject-custom'), $('#ee-subject-add'));
 
+  /* ---------- 시험 날짜: 하루에 끝나요 / 여러 날에 나눠 봐요 (4.8) ----------
+     여러 날이면 일차마다 날짜와 그날 보는 과목. 과목은 이 시험의 과목 카드(키 = 카드 id)나 새 과목 이름(키 = 'new:이름').
+     일차 번호는 날짜 순서대로. 고르지 않은 과목은 마지막 날로 친다 (scope.js cardDate). */
+  function dayEditor(o) {
+    // o: { root: 날짜 칸, date: 하루짜리 날짜 입력, box: 일차 목록 칸, chips: 과목 고르기 칸(만들 때만, 여러 날이면 숨김) }
+    let multi = false;
+    let rows = []; // [{ date, keys }]
+    let subs = []; // [{ key, name, color }]
+    let chipsOn = false;
+    const subOf = (k) => subs.find((x) => x.key === k);
+    const nameOf = (k) => (subOf(k) ? subOf(k).name : String(k).replace(/^new:/, ''));
+    const colorOf = (k) => {
+      const x = subOf(k);
+      if (x && x.color) return x.color;
+      const sb = st().subjects.find((y) => y.name === nameOf(k));
+      return sb && sb.color ? sb.color : '';
+    };
+    const order = () => rows.map((r, i) => ({ r, i })).sort((a, b) => {
+      const ad = a.r.date || '9999', bd = b.r.date || '9999';
+      return ad < bd ? -1 : ad > bd ? 1 : a.i - b.i;
+    });
+    const numOf = (r) => { const ds = [...new Set(rows.map((x) => x.date).filter(Boolean))].sort(); return r.date ? ds.indexOf(r.date) + 1 : 0; };
+    const nextDate = (k) => { if (!k) return ''; const d = new Date(k + 'T12:00'); d.setDate(d.getDate() + 1); return Stats.dayKey(d.getTime()); };
+
+    function draw() {
+      o.root.querySelectorAll('[data-ed-multi]').forEach((b) => { const on = (b.dataset.edMulti === '1') === multi; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
+      o.date.hidden = multi;
+      o.box.hidden = !multi;
+      if (o.chips) o.chips.hidden = multi || !chipsOn;
+      if (!multi) { o.box.innerHTML = ''; return; }
+      const list = order();
+      const html = list.map(({ r, i }) => {
+        const n = numOf(r);
+        const label = n ? `${n}일차` : '새 일차';
+        const chips = r.keys.map((k) => `<button type="button" class="ee-chip" data-ed-rm="${i}" data-key="${esc(k)}" style="--c:${esc(colorOf(k) || '#8f8f8f')}" aria-label="${esc(label)}에서 ${esc(nameOf(k))} 빼기">${esc(nameOf(k))}<i aria-hidden="true">✕</i></button>`).join('');
+        return `<div class="ee-day" data-ed-row="${i}">
+          <div class="ee-top"><b class="ee-n">${label}</b><input type="date" class="ee-dt" data-ed-date="${i}" value="${esc(r.date || '')}" aria-label="${esc(label)} 날짜">` +
+          `<button type="button" class="ee-del" data-ed-del="${i}" aria-label="${esc(label)} 빼기" title="이 일차 빼기">✕</button></div>
+          <div class="ee-subs">${chips}<button type="button" class="ee-add" data-ed-add="${i}">＋ 과목</button></div></div>`;
+      }).join('');
+      const free = subs.filter((x) => !rows.some((r) => r.keys.includes(x.key)));
+      const foot = free.length ? `날짜 안 정한 과목: ${free.map((x) => esc(x.name)).join(' · ')} <small>(마지막 날로 쳐요)</small>`
+        : subs.length ? `${subs.length}과목 모두 날짜 정함 ✓` : '';
+      o.box.innerHTML = html + `<div class="ee-foot"><button class="btn link" type="button" data-ed-new>＋ 일차 추가</button><span class="muted small">${foot}</span></div>` +
+        '<p class="ee-hint muted small">일차 번호는 날짜 순서대로 붙어요. 시험을 본 날부터 그 과목은 오늘 할 양에서 빠져요.</p>';
+    }
+
+    function setMulti(on) {
+      if (on === multi) return;
+      multi = on;
+      if (multi && !rows.length) rows = [{ date: o.date.value || '', keys: [] }];
+      if (!multi && !o.date.value) { const ds = rows.map((r) => r.date).filter(Boolean).sort(); if (ds.length) o.date.value = ds[ds.length - 1]; }
+      draw();
+    }
+
+    // ＋ 과목: 여러 개를 눌러 고르고 닫으면 그대로 넣는다. 다른 날에 있던 과목을 고르면 이 날로 옮긴다
+    async function pick(i) {
+      const row = rows[i];
+      if (!row) return;
+      const n = numOf(row);
+      const picked = new Set(row.keys);
+      const added = []; // 새로 적은 과목 { key, name }
+      const where = new Map();
+      rows.forEach((r, j) => { if (j !== i) r.keys.forEach((k) => where.set(k, numOf(r) ? `${numOf(r)}일차` : '다른 날')); });
+      const chip = (x) => {
+        const on = picked.has(x.key);
+        const w = !on && where.get(x.key);
+        return `<button type="button" class="chip sas-chip pick ee-pk" aria-pressed="${on}" data-pk="${esc(x.key)}">${on ? '✓ ' : ''}${esc(x.name)}${w ? `<small>${esc(w)}</small>` : ''}</button>`;
+      };
+      const bodyHtml = () => {
+        const mine = subs.concat(added);
+        const sugg = subjectSuggestions(mine.map((x) => x.name)).map((nm) => ({ key: 'new:' + nm, name: nm }));
+        return (mine.length ? `<p class="ui-group">이 시험 과목</p><div class="sas-chips">${mine.map(chip).join('')}</div>` : '') +
+          `<p class="ui-group">${mine.length ? '다른 과목' : '과목'}</p><div class="sas-chips">${sugg.map(chip).join('')}</div>`;
+      };
+      const body = `<p class="ch-note muted small">여러 개 고를 수 있어요.${where.size ? ' 다른 날에 넣은 과목을 고르면 이 날로 옮겨요.' : ''}</p><div class="ee-pick">${bodyHtml()}</div>` +
+        '<div class="sas-form ee-pk-form"><input class="ee-pk-in" placeholder="다른 과목 직접 입력" maxlength="40" autocomplete="off" aria-label="다른 과목 이름"><button class="btn" type="button" data-pk-add>추가</button></div>' +
+        '<div class="ee-pk-foot"><button class="btn primary" type="button" data-pk-done>고르기 끝</button></div>';
+      const redraw = () => { const b = document.querySelector('.ui-sheet.ui-ee-pick .ee-pick'); if (b) b.innerHTML = bodyHtml(); };
+      const addCustom = () => {
+        const inp = document.querySelector('.ui-sheet.ui-ee-pick .ee-pk-in');
+        const nm = inp ? inp.value.trim().slice(0, 40) : '';
+        if (!nm) return;
+        const have = subs.concat(added).find((x) => x.name === nm);
+        const key = have ? have.key : 'new:' + nm;
+        if (!have) added.push({ key, name: nm });
+        picked.add(key);
+        inp.value = '';
+        redraw();
+      };
+      const p = window.UI.openSheet({
+        title: `${n ? n + '일차' : '이 날'} 과목 고르기`, body, cls: 'ui-ee-pick', focusSel: '.ee-pk',
+        onClick: (e, close) => {
+          const b = e.target.closest('[data-pk]');
+          if (b) {
+            const k = b.dataset.pk;
+            if (picked.has(k)) picked.delete(k);
+            else { picked.add(k); if (k.startsWith('new:') && !subs.concat(added).some((x) => x.key === k)) added.push({ key: k, name: k.slice(4) }); }
+            redraw();
+            return;
+          }
+          if (e.target.closest('[data-pk-add]')) { const inp = document.querySelector('.ui-sheet.ui-ee-pick .ee-pk-in'); if (e.detail > 0) finishComposing(inp); afterComposition(addCustom); return; }
+          if (e.target.closest('[data-pk-done]')) close(true);
+        },
+        onKey: (e) => { if (e.key === 'Enter' && e.target.classList && e.target.classList.contains('ee-pk-in')) { e.preventDefault(); afterComposition(addCustom); } },
+      });
+      await p;
+      // 닫는 방법과 상관없이 누른 그대로 (고르는 대로 바로 보이므로)
+      added.forEach((x) => { if (picked.has(x.key) && !subOf(x.key)) subs.push({ key: x.key, name: x.name, color: '' }); });
+      rows.forEach((r, j) => { if (j !== i) r.keys = r.keys.filter((k) => !picked.has(k)); });
+      const keep = row.keys.filter((k) => picked.has(k));
+      row.keys = keep.concat([...picked].filter((k) => !keep.includes(k)));
+      draw();
+      refocus(`[data-ed-row="${rows.indexOf(row)}"] .ee-add`);
+    }
+
+    // 다시 그리면 누른 단추가 바뀌므로 비슷한 자리 단추에 초점을 돌려 둔다 (키보드로 이어서 쓰고 Esc로 창 닫기가 되게)
+    function refocus(sel) {
+      const b = o.box.querySelector(sel);
+      if (b) try { b.focus({ preventScroll: true }); } catch (e) { /* 무시 */ }
+    }
+
+    o.root.addEventListener('click', (e) => {
+      const m = e.target.closest('[data-ed-multi]');
+      if (m) { setMulti(m.dataset.edMulti === '1'); return; }
+      const rm = e.target.closest('[data-ed-rm]');
+      if (rm) { const r = rows[+rm.dataset.edRm]; if (r) r.keys = r.keys.filter((k) => k !== rm.dataset.key); draw(); refocus(`[data-ed-row="${rm.dataset.edRm}"] .ee-add`); return; }
+      const del = e.target.closest('[data-ed-del]');
+      if (del) { rows.splice(+del.dataset.edDel, 1); if (!rows.length) rows.push({ date: '', keys: [] }); draw(); refocus('[data-ed-new]'); return; }
+      const add = e.target.closest('[data-ed-add]');
+      if (add) { pick(+add.dataset.edAdd); return; }
+      if (e.target.closest('[data-ed-new]')) {
+        const ds = rows.map((r) => r.date).filter(Boolean).sort();
+        rows.push({ date: nextDate(ds[ds.length - 1]), keys: [] });
+        draw();
+        const last = o.box.querySelector(`[data-ed-row="${rows.length - 1}"] .ee-add`);
+        if (last) last.scrollIntoView({ block: 'nearest' });
+      }
+    });
+    o.root.addEventListener('change', (e) => {
+      const d = e.target.closest('[data-ed-date]');
+      if (!d) return;
+      const r = rows[+d.dataset.edDate];
+      if (r) { r.date = d.value || ''; draw(); }
+    });
+
+    return {
+      // 시험 고치기: 지금 과목 카드와 일차. 만들기: 과목 카드 없이
+      load(ex, cards, opts) {
+        chipsOn = !!(opts && opts.chips);
+        subs = (cards || []).map((c) => ({ key: c.id, name: c.title, color: c.color || '' }));
+        multi = !!(ex && ex.multi);
+        o.date.value = ex && ex.date ? ex.date : '';
+        rows = [];
+        if (multi) {
+          const map = new Map();
+          (cards || []).forEach((c) => { if (/^\d{4}-\d{2}-\d{2}$/.test(c.examDate || '')) { if (!map.has(c.examDate)) map.set(c.examDate, []); map.get(c.examDate).push(c.id); } });
+          rows = [...map.keys()].sort().map((d) => ({ date: d, keys: map.get(d) }));
+          if (!rows.length) rows = [{ date: o.date.value || '', keys: [] }];
+        }
+        draw();
+      },
+      // 과목 고르기 칩에서 고른 과목을 '날짜 안 정한 과목'으로 (만들 때, 여러 날로 바꾸기 전에 골라 둔 것)
+      setNames(names) {
+        names.forEach((nm) => { if (!subs.some((x) => x.name === nm)) subs.push({ key: 'new:' + nm, name: nm, color: '' }); });
+        if (multi) draw();
+      },
+      isMulti: () => multi,
+      // { multi, date, days: [{ date, names, keys }] (날짜 순, 같은 날은 합침), free: 날짜 안 정한 과목 키, empty: 과목 없는 일차 수, nodate: 날짜 없는 일차 수 }
+      value() {
+        if (!multi) return { multi: false, date: o.date.value || null };
+        const by = new Map();
+        let empty = 0, nodate = 0;
+        rows.forEach((r) => {
+          if (!r.keys.length) { if (r.date) empty++; return; }
+          if (!r.date) { nodate++; return; }
+          if (!by.has(r.date)) by.set(r.date, []);
+          r.keys.forEach((k) => { if (!by.get(r.date).includes(k)) by.get(r.date).push(k); });
+        });
+        const days = [...by.keys()].sort().map((d) => ({ date: d, keys: by.get(d), names: by.get(d).map(nameOf) }));
+        const used = new Set(days.flatMap((d) => d.keys));
+        return { multi: true, date: days.length ? days[days.length - 1].date : null, days, free: subs.filter((x) => !used.has(x.key)).map((x) => x.key), names: (k) => nameOf(k), empty, nodate };
+      },
+      reset() { multi = false; rows = []; subs = []; o.date.value = ''; draw(); },
+    };
+  }
+  const wizDays = dayEditor({ root: $('#ex-date').closest('.ee-when'), date: $('#ex-date'), box: $('#ex-days'), chips: $('#ex-subjects').closest('.field') });
+  const dlgDays = dayEditor({ root: $('#ee-date').closest('.ee-when'), date: $('#ee-date'), box: $('#ee-days'), chips: $('#ee-subjects-wrap') });
+  wizDays.load(null, [], { chips: true });
+
+  // 여러 날 값이 저장할 수 있는지 (일차마다 날짜와 과목). 안 되면 알려 주고 false
+  function daysReady(v) {
+    if (!v.multi) return true;
+    if (!v.days.length) { toast(v.nodate ? '일차마다 날짜를 정해 주세요' : '일차마다 그날 보는 과목을 넣어 주세요'); return false; }
+    if (v.nodate) { toast('날짜를 안 정한 일차가 있어요'); return false; }
+    return true;
+  }
+
+  // 지금 시험(examId)에 일차를 넣는다: 새 과목은 카드로 만들고, 카드마다 그 과목 보는 날(examDate). 시험 날짜(date)는 마지막 날
+  function applyDays(v) {
+    if (!examId) return;
+    const ex = exam();
+    if (!v.multi) {
+      mutate((s) => {
+        const e = s.exams.find((x) => x.id === examId);
+        if (!e) return;
+        e.date = v.date || null;
+        if (e.multi) {
+          delete e.multi;
+          if (e.paceSnap) delete e.paceSnap.by;
+          s.topics.forEach((t) => { if (t.examId === examId && !t.parentId && t.examDate) delete t.examDate; });
+        }
+      });
+      return;
+    }
+    const keys = v.days.flatMap((d) => d.keys).concat(v.free);
+    const have = new Set(Scope.subjectCards(st().topics, examId).map((c) => c.title));
+    const fresh = [...new Set(keys.filter((k) => String(k).startsWith('new:')).map((k) => v.names(k)))].filter((n) => !have.has(n));
+    if (fresh.length) addSubjectCards(fresh, { quiet: true });
+    const cards = Scope.subjectCards(st().topics, examId);
+    const idOf = (k) => { if (!String(k).startsWith('new:')) return k; const c = cards.find((x) => x.title === v.names(k)); return c ? c.id : null; };
+    const dateOf = new Map();
+    v.days.forEach((d) => d.keys.forEach((k) => { const id = idOf(k); if (id) dateOf.set(id, d.date); }));
+    mutate((s) => {
+      const e = s.exams.find((x) => x.id === examId);
+      if (!e) return;
+      e.multi = true;
+      e.date = v.date;
+      if (e.paceSnap) delete e.paceSnap.by; // 과목마다 오늘 아침 양은 다시 잰다
+      s.topics.forEach((t) => {
+        if (t.examId !== examId || t.parentId || t.kind === 'note') return;
+        if (dateOf.has(t.id)) t.examDate = dateOf.get(t.id);
+        else delete t.examDate;
+      });
+    });
+    if (ex && !ex.multi) toast(`${v.days.length}일에 나눠 보는 시험으로 바꿨어요`);
+  }
+
   // 새 시험 + 고른 과목 → 목록 보기에서 과목마다 공부할 내용 적기
   function startExam(name, date, subjects) {
     createExam(name, date); // 보기 방식은 그대로 (범위 탭은 늘 목록부터 열리고, 보드에서 만들면 보드에 남는다)
@@ -1582,23 +1887,41 @@
     }
   }
 
+  // 과목을 칩으로 고른 뒤 '여러 날에 나눠 봐요'로 바꾸면 고른 과목이 '날짜 안 정한 과목'으로 넘어간다
+  $('#exam-form').addEventListener('click', (e) => { if (e.target.closest('[data-ed-multi="1"]')) wizDays.setNames(wizard.picked()); }, true);
+  $('#exam-dlg').addEventListener('click', (e) => { if (!editingExam && e.target.closest('[data-ed-multi="1"]')) dlgDays.setNames(dlgSubjects.picked()); }, true);
+
+  // 새 시험 만들기 (만들기 폼·새 시험 창): 여러 날이면 일차에 넣은 과목으로 만들고 날짜를 넣는다
+  function makeExam(name, ed, picked) {
+    const v = ed.value();
+    if (!daysReady(v)) return false;
+    if (!v.multi) { startExam(name, v.date, picked); return true; }
+    const names = [...new Set(v.days.flatMap((d) => d.keys).concat(v.free).map((k) => v.names(k)))];
+    startExam(name, v.date, names);
+    applyDays(v); // 방금 만든 과목 카드는 이름으로 찾아 날짜를 넣는다 ('new:' 키)
+    return true;
+  }
+
   $('#exam-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const name = $('#ex-name').value.trim();
     if (!name) return;
-    const subjects = wizard.picked();
-    startExam(name, $('#ex-date').value, subjects);
+    if (!makeExam(name, wizDays, wizard.picked())) return;
     $('#ex-name').value = '';
-    $('#ex-date').value = '';
+    wizDays.reset();
+    wizDays.load(null, [], { chips: true });
     wizard.reset();
   });
 
   $('#exam-paste').addEventListener('click', () => {
     const name = $('#ex-name').value.trim();
     if (!name) { toast('시험 이름을 먼저 적어 주세요'); $('#ex-name').focus(); return; }
-    createExam(name, $('#ex-date').value);
+    const v = wizDays.value();
+    createExam(name, v.multi ? v.date : $('#ex-date').value); // 여러 날이면 붙여넣은 뒤 ⋯ → 시험 이름·날짜·일차 바꾸기에서 과목마다
     $('#ex-name').value = '';
     $('#ex-date').value = '';
+    wizDays.reset();
+    wizDays.load(null, [], { chips: true });
     wizard.reset();
     openPaste();
   });
@@ -1616,10 +1939,10 @@
     const ex = id ? st().exams.find((e) => e.id === id) : null;
     $('#exam-dlg-title').textContent = ex ? '시험 편집' : '새 시험';
     $('#ee-name').value = ex ? ex.name : '';
-    $('#ee-date').value = ex && ex.date ? ex.date : '';
     $('#ee-delete').hidden = !ex;
     $('#ee-subjects-wrap').hidden = !!ex;
     if (!ex) dlgSubjects.reset();
+    dlgDays.load(ex, ex ? Scope.subjectCards(st().topics, ex.id) : [], { chips: !ex });
     $('#exam-dlg').hidden = false;
     $('#ee-name').focus();
   }
@@ -1630,12 +1953,16 @@
     e.preventDefault();
     const name = $('#ee-name').value.trim();
     if (!name) return;
-    const date = $('#ee-date').value || null;
-    closeExamDialog();
+    const v = dlgDays.value();
+    if (!daysReady(v)) return;
     if (editingExam) {
-      mutate((s) => { const ex = s.exams.find((x) => x.id === editingExam); ex.name = name; ex.date = date; });
+      closeExamDialog();
+      if (examId !== editingExam) { store.update((s) => { s.activeExamId = editingExam; }, { silent: true }); render(); }
+      mutate((s) => { const ex = s.exams.find((x) => x.id === editingExam); if (ex) ex.name = name; });
+      applyDays(v);
     } else {
-      startExam(name, date, dlgSubjects.picked());
+      closeExamDialog();
+      makeExam(name, dlgDays, dlgSubjects.picked());
     }
   });
   $('#ee-delete').addEventListener('click', async () => {
@@ -1778,7 +2105,7 @@
   }
   function dragSiblings(el) {
     return el.classList.contains('bitem') ? [...el.parentElement.children].filter((x) => x.classList.contains('bitem'))
-      : [...cardsEl.children].filter((x) => x.matches('.bcard:not(.note)'));
+      : [...el.parentElement.children].filter((x) => x.matches('.bcard:not(.note)')); // 여러 날 시험은 같은 일차 안에서만
   }
   const dragScroller = () => (mode === 'list' ? vp : null);
 
