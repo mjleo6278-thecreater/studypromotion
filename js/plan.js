@@ -77,6 +77,9 @@
   // 지난 날 못 한 할 일 (오래된 날부터)
   const overdue = (tasks, today) => (tasks || []).filter((t) => t && !t.done && t.due && t.due < today)
     .sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : byOrder(a, b)));
+  // 어제 못 한 할 일 (목록 차례). 묻는 창·오늘 칸 위 띠·홈은 어제 것만 다룬다 (4.8.1).
+  // 그 전 날 일은 지우지 않고 그날 칸에 그대로 두며, 그날 칸의 ⋯ '오늘로 가져오기'로 언제든 옮길 수 있다
+  const missedYesterday = (tasks, today) => (S.isKey(today) ? dayTasks(tasks, S.shiftKey(today, -1)).filter((t) => !t.done) : []);
   const estOf = (t) => (+t.estimateMin > 0 ? Math.round(+t.estimateMin) : 0);
 
   // 그날 요약: 할 일 수, 끝낸 수, 세모 수, 계획(예상 시간 합)
@@ -357,21 +360,19 @@
       if (p.from === undefined) delete x.from; else x.from = p.from;
     });
   }
-  // 오늘로 옮길지 물어볼 지난 날 못 끝낸 일 (최근 날부터, 그날 안에서는 목록 차례).
-  // 오늘에 같은 일(같은 범위·반복 묶음·이름과 과목)이 이미 있거나, 더 최근 날에 같은 일이 있으면 처음에 체크를 꺼 둔다.
+  // 오늘로 옮길지 물어볼 어제 못 끝낸 일 (어제 칸의 차례). 그 전 날 일은 묻지 않는다 (4.8.1, 그날 칸에 그대로 남음).
+  // 오늘에 같은 일(같은 범위·반복 묶음·이름과 과목)이 이미 있거나, 어제 칸에 같은 일이 두 줄이면 아래 줄은 처음에 체크를 꺼 둔다.
   // merge: 오늘에 안 끝낸 같은 일이 있어서 옮기면 그 줄과 합쳐진다
   // 반환 [{ t, on, merge }]
   function carryChoices(state, today) {
-    const list = overdue(state.tasks, today);
+    const list = missedYesterday(state.tasks, today);
     if (!list.length) return [];
     const seen = dayTasks(state.tasks, today).slice();
-    const days = [...new Set(list.map((t) => t.due))].sort().reverse();
-    const out = [];
-    days.forEach((k) => sortDay(state, list.filter((t) => t.due === k)).list.forEach((t) => {
-      out.push({ t, on: !seen.some((x) => sameTask(x, t)), merge: !!twinOn(state.tasks, t, today) });
+    return sortDay(state, list).list.map((t) => {
+      const o = { t, on: !seen.some((x) => sameTask(x, t)), merge: !!twinOn(state.tasks, t, today) };
       seen.push(t);
-    }));
-    return out;
+      return o;
+    });
   }
   // 줄에 붙는 꼬리표: 오늘 칸의 어제 일이면 '어제부터', 아니면 '11/18부터'. 옮겨 온 일이 아니면 ''
   function fromText(t, today) {
@@ -612,7 +613,7 @@
 
   const api = {
     WD, REP_MAX, dayTitle, shortDay, relDay, nextExam, examsOn, examDayName, ddayText, weekKeys,
-    dayTasks, undated, overdue, daySummary, studyMinutes, taskMinutes, taskColor,
+    dayTasks, undated, overdue, missedYesterday, daySummary, studyMinutes, taskMinutes, taskColor,
     repeatDates, repText, defaultUntil, makeTasks, seriesFrom, editTask, moveTask, carryOver, restoreMoves, carryChoices, fromText, sameTask, twinOn,
     topicComplete, linkState, syncLinked, setDone, topicTask, scopeChoices, noteOf, setNote,
     DEFAULT_SLOTS, slotList, ensureSlots, slotOf, setSlot, addSlot, renameSlot, removeSlot, moveSlot, sortDay, dayList,

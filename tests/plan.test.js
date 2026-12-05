@@ -352,8 +352,8 @@ test('플래너 3.10: 어제 못 끝낸 일 고르기 — 고른 것만, 세모�
   st.tasks.push(a, b, c, d, d2, f);
   st.sessions.push({ id: 'x', minutes: 25, endedAt: NOW - 86400000, taskId: a.id });
   const ch = P.carryChoices(st, TODAY);
-  assert.deepStrictEqual(ch.map((o) => [o.t.title, o.t.due, o.on]), [['세모', Y, true], ['빈칸', Y, true], ['영단어', Y, false], ['빈칸', Y2, false]],
-    '최근 날부터, 오늘에 같은 반복이 있거나 더 최근 날에 같은 일이 있으면 꺼 둔다');
+  assert.deepStrictEqual(ch.map((o) => [o.t.title, o.t.due, o.on]), [['세모', Y, true], ['빈칸', Y, true], ['영단어', Y, false]],
+    '어제 것만(4.8.1, 그제 일은 묻지 않음), 오늘에 같은 반복이 있으면 꺼 둔다');
   const prev = P.carryOver(st, TODAY, NOW, [a.id, b.id]);
   assert.strictEqual(prev.length, 2);
   assert.strictEqual(a.due, TODAY);
@@ -455,7 +455,7 @@ test('플래너 4.4.1: 두 날에 넣은 같은 일을 옮겨도 한 줄 — 합
   const o1 = task({ title: '영단어', due: '2026-11-14' }), o2 = task({ title: '영단어', due: Y });
   st3.tasks.push(o1, o2);
   const ch3 = P.carryChoices(st3, TODAY);
-  assert.deepStrictEqual(ch3.map((o) => [o.t.id, o.on, o.merge]), [[o2.id, true, false], [o1.id, false, false]]);
+  assert.deepStrictEqual(ch3.map((o) => [o.t.id, o.on, o.merge]), [[o2.id, true, false]], '묻는 창에는 어제 것만 (4.8.1)');
   const p4 = P.carryOver(st3, TODAY, NOW, [o1.id, o2.id]);
   assert.strictEqual(P.dayTasks(st3.tasks, TODAY).length, 1);
   assert.strictEqual(P.dayTasks(st3.tasks, TODAY)[0].from, '2026-11-14');
@@ -522,4 +522,34 @@ test('플래너 3.10: 복습 줄 — 수업 요일에만, 이름 누르면 체�
   assert.strictEqual(P.teacherList(st)[0].id, c.id);
   assert.ok(P.removeTeacher(st, c.id));
   assert.ok(!P.teachersOn(st, THU).some((t) => t.id === c.id), '지우면 안 나옴');
+});
+
+test('플래너 4.8.1: 어제 못 끝낸 일만 묻고, 그 전 날 일은 묻지 않되 지우지도 않음', () => {
+  const st = scopeState();
+  const Y = '2026-11-16';
+  const y1 = task({ title: '어제 1', due: Y, createdAt: 1 });
+  const y2 = task({ title: '어제 끝냄', due: Y, done: true });
+  const old1 = task({ title: '그제', due: '2026-11-15' });
+  const old2 = task({ title: '한참 전', due: '2026-10-30', part: true });
+  const t1 = task({ title: '오늘', due: TODAY });
+  st.tasks.push(old2, old1, y1, y2, t1);
+  assert.deepStrictEqual(P.missedYesterday(st.tasks, TODAY).map((t) => t.title), ['어제 1'], '어제 안 끝낸 일만');
+  assert.deepStrictEqual(P.carryChoices(st, TODAY).map((o) => o.t.title), ['어제 1'], '묻는 창도 어제 것만');
+  assert.strictEqual(P.overdue(st.tasks, TODAY).length, 3, '그 전 날 일은 그날 칸에 그대로 (지우지 않음)');
+  // 어제 못 한 일이 없으면 그 전 날 일이 남아 있어도 묻지 않는다
+  P.carryOver(st, TODAY, NOW, [y1.id]);
+  assert.deepStrictEqual(P.carryChoices(st, TODAY), []);
+  assert.deepStrictEqual(P.missedYesterday(st.tasks, TODAY), []);
+  assert.strictEqual(old2.due, '2026-10-30');
+  assert.strictEqual(old1.due, '2026-11-15');
+  // 그 전 날 일도 직접 고르면 (그날 칸 ⋯ '오늘로 가져오기') 오늘로 옮겨진다
+  P.moveTask(st, old2.id, TODAY, NOW);
+  assert.strictEqual(old2.due, TODAY);
+  assert.strictEqual(old2.part, true);
+  assert.strictEqual(P.fromText(old2, TODAY), '10/30부터');
+  // 하루가 지나면 어제였던 날의 일도 그 전 날 일이 된다
+  const next = P.missedYesterday(st.tasks, '2026-11-18');
+  assert.ok(next.length === 3 && next.every((t) => t.due === TODAY), '내일이 되면 오늘(11/17) 칸의 안 끝낸 일만');
+  assert.ok(!next.some((t) => t.id === old1.id), '그제 일은 계속 묻지 않음');
+  assert.deepStrictEqual(P.missedYesterday(st.tasks, null), [], '날짜가 이상하면 빈 목록');
 });

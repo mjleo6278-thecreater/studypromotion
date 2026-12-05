@@ -195,7 +195,7 @@ function seed() {
   await page.waitForTimeout(150);
   assert(/수학 2단원 끝내기/.test(await page.textContent('#h-pl-top .pl-home-goal')), '홈에도 오늘의 목표');
   assert((await listIds(page, '#h-tasklist')).sort().join() === ['t1', rep[0].id].sort().join() && await page.textContent('#h-tasks') === '2', '홈의 오늘 할 일 = 플래너 오늘 칸 (남은 2)');
-  assert(/지난 날 못 한 일 1개/.test(await page.textContent('#h-tasks-sub')), '요약 카드에 못 한 일 수');
+  assert(/어제 못 한 일 1개/.test(await page.textContent('#h-tasks-sub')), '요약 카드에 어제 못 한 일 수');
   await page.tap('#h-tasks-panel [data-pl-add]');
   await page.fill('#pl-title', '홈에서 넣은 할 일');
   await page.tap('#pl-save');
