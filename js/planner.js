@@ -5,7 +5,7 @@
    - 맨 아래: 날짜 안 정한 할 일, 과목 관리 (과목 목록은 app.js가 그린다), 복습 선생님, 장소·시간 목록
    홈의 '오늘 할 일' 칸과 요약 카드도 여기서 그린다 (플래너의 오늘 칸).
    v3.10 (종이 플래너처럼): 할 일 한 줄 = [왼쪽 장소·시간 칸][과목 색 줄][이름·메타][▶][오른쪽 진행 칸 빈칸→○→△].
-   목록은 과목 순, 장소를 정한 날은 장소 순. 할 일 맨 위 복습 줄. 그날 처음 열면 지난 날 못 끝낸 일을 옮길지 묻는다. */
+   목록은 과목 순, 장소를 정한 날은 장소 순. 할 일 맨 위 복습 줄. 그날 처음 열면 어제 못 끝낸 일을 옮길지 묻는다(그 전 날 일은 묻지 않음, 4.8.1). */
 (function () {
   'use strict';
   const App = window.App, P = window.Plan, S = window.Schedule;
@@ -35,7 +35,7 @@
   let mode = 'day';
   try { if (localStorage.getItem(MODE_KEY) === 'week') mode = 'week'; } catch (e) { /* 무시 */ }
   let goalEdit = null; // 목표를 고치는 중인 날
-  let carryOpen = false; // 지난 날 못 한 일 목록을 펼쳤나
+  let carryOpen = false; // 어제 못 한 일 목록을 펼쳤나
   const viewKey = () => sel || today();
   const subjOf = (id) => (id ? App.subjectById(id) : null) || null;
   const colorOf = (t) => P.taskColor(store.get(), t) || 'var(--muted)';
@@ -182,13 +182,13 @@
     }
     return `<div class="pl-date-row"><h2>${P.dayTitle(key)}<small>${P.relDay(key, tk)}</small></h2>${dd}</div>${goal}${prog}`;
   }
-  // 지난 날 못 한 할 일: '오늘로 가져오기' 띠 (누르면 하나씩 볼 수 있게 펼친다)
+  // 어제 못 한 할 일: '오늘로 가져오기' 띠 (누르면 하나씩 볼 수 있게 펼친다).
+  // 그 전 날 일은 띠에 올리지 않고 그날 칸에만 남긴다 (4.8.1, 그날 칸의 ⋯ '오늘로 가져오기'로 옮김)
   function carryHTML() {
-    const list = P.overdue(store.get().tasks, today());
+    const list = P.missedYesterday(store.get().tasks, today());
     if (!list.length) return '';
-    const y = S.shiftKey(today(), -1);
     const names = list.slice(0, 2).map((t) => t.title).join(', ') + (list.length > 2 ? ` 외 ${list.length - 2}개` : '');
-    return `<div class="pl-carry"><button type="button" class="pl-carry-text" data-pl-carry-open aria-expanded="${carryOpen}"><b>${list.every((t) => t.due === y) ? '어제' : '지난 날'} 못 한 할 일 ${list.length}개</b><small>${esc(names)}</small></button>` +
+    return `<div class="pl-carry"><button type="button" class="pl-carry-text" data-pl-carry-open aria-expanded="${carryOpen}"><b>어제 못 한 할 일 ${list.length}개</b><small>${esc(names)}</small></button>` +
       `<button type="button" class="btn sm" data-pl-carry>오늘로 가져오기</button></div>` +
       (carryOpen ? `<ul class="pl-list pl-carry-list">${list.map((t) => rowHTML(t, { dated: true })).join('')}</ul>` : '');
   }
@@ -305,9 +305,9 @@
     const st = store.get();
     const tk = today();
     const sum = P.daySummary(st.tasks, tk);
-    const late = P.overdue(st.tasks, tk);
+    const late = P.missedYesterday(st.tasks, tk);
     $('#h-tasks').textContent = sum.left;
-    $('#h-tasks-sub').innerHTML = late.length ? `<span class="overdue">지난 날 못 한 일 ${late.length}개</span>`
+    $('#h-tasks-sub').innerHTML = late.length ? `<span class="overdue">어제 못 한 일 ${late.length}개</span>`
       : sum.total ? (sum.left ? `${sum.total}개 중 ${sum.done}개 끝냄` : '오늘 할 일 끝 ✓') : '플래너에 적어 보세요';
     const note = P.noteOf(st, tk);
     setHTML($('#h-pl-top'), (note.goal ? `<p class="pl-home-goal"><span>오늘의 목표</span><b>${esc(note.goal)}</b></p>` : '') + reviewHTML(tk, 'home') + carryHTML());
@@ -449,7 +449,7 @@
     App.go('timer');
   }
 
-  /* ---------- 지난 날 못 끝낸 일 옮기기 ---------- */
+  /* ---------- 어제 못 끝낸 일 옮기기 (그 전 날 일은 묻지 않는다, 4.8.1) ---------- */
   // 고르는 창: 체크한 것만 오늘로. 세모·장소·잰 시간은 할 일에 붙어 있어서 같이 간다. 반환 옮긴 개수
   async function openCarry() {
     const tk = today(), y = S.shiftKey(tk, -1);
@@ -457,28 +457,22 @@
     const ch = P.carryChoices(st, tk);
     if (!ch.length) { toast('옮길 할 일이 없어요'); return 0; }
     const chosen = new Set(ch.filter((o) => o.on).map((o) => o.t.id));
-    const onlyY = ch.every((o) => o.t.due === y);
-    const many = new Set(ch.map((o) => o.t.due)).size > 1;
-    let last = null;
     const items = ch.map(({ t, merge }) => {
-      let h = '';
-      if (many && t.due !== last) { last = t.due; h = `<p class="ui-group pl-cy-day">${esc(P.dayTitle(t.due))} · ${esc(P.relDay(t.due, tk))}</p>`; }
       const on = chosen.has(t.id);
       const sb = subjOf(t.subjectId);
       const m = P.markOf(t);
       const x = slotOn() ? P.slotOf(st, t) : null;
       const got = P.taskMinutes(st.sessions, t);
       const sub = [sb ? sb.name : '', +t.estimateMin > 0 ? fm(+t.estimateMin) : '', x ? x.name : '', got ? '공부 ' + fm(got) : '', P.repText(t.rep)].filter(Boolean).join(' · ');
-      return h + `<button type="button" class="pl-sc-item pl-cy-item${on ? ' on' : ''}" data-pl-cy="${esc(t.id)}" role="checkbox" aria-checked="${on}"><span class="pl-sc-box">${ic('check')}</span>` +
+      return `<button type="button" class="pl-sc-item pl-cy-item${on ? ' on' : ''}" data-pl-cy="${esc(t.id)}" role="checkbox" aria-checked="${on}"><span class="pl-sc-box">${ic('check')}</span>` +
         `<span class="pl-sc-text"><b>${esc(t.title)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}${merge ? '<small class="pl-cy-twin">오늘에도 있어요 · 옮기면 한 줄로 합쳐져요</small>' : ''}</span><span class="pl-cy-mark${m ? ' ' + m : ''}" title="${MARK_NAME[m]}">${MARK_SVG[m]}</span></button>`;
     }).join('');
     const okText = () => (chosen.size ? `${chosen.size}개 오늘로 옮기기` : '옮길 일을 골라 주세요');
-    const lead = onlyY ? `어제 ${P.dayTitle(y)}에 덜 끝낸 할 일이에요.` : '지난 날 덜 끝낸 할 일이에요.';
-    const body = `<div class="pl-cy"><p class="pl-cy-sub">${esc(lead)}<br>오늘 할 것만 체크해 두고 옮겨요.</p>${items}` +
-      `<p class="pl-cy-note">세모(△) 표시와 그동안 잰 공부 시간${slotOn() ? ', 정해 둔 장소' : ''}도 같이 옮겨져요. 옮기지 않은 일은 그날 칸에 남고, 오늘 칸 위 띠에서 나중에 옮길 수 있어요.</p>` +
+    const body = `<div class="pl-cy"><p class="pl-cy-sub">${esc(`어제 ${P.dayTitle(y)}에 덜 끝낸 할 일이에요.`)}<br>오늘 할 것만 체크해 두고 옮겨요.</p>${items}` +
+      `<p class="pl-cy-note">세모(△) 표시와 그동안 잰 공부 시간${slotOn() ? ', 정해 둔 장소' : ''}도 같이 옮겨져요. 옮기지 않은 일은 어제 칸에 그대로 남고, 오늘 안에는 오늘 칸 위 띠에서 옮길 수 있어요.</p>` +
       `<div class="pl-cy-foot"><button type="button" class="btn" data-pl-cy-no>그대로 두기</button><button type="button" class="btn primary" data-pl-cy-ok${chosen.size ? '' : ' disabled'}>${okText()}</button></div></div>`;
     const ids = await window.UI.openSheet({
-      title: `${onlyY ? '어제' : '지난 날'} 못 끝낸 할 일 ${ch.length}개`, body, cls: 'pl-scope-sheet pl-cy-sheet', focusSel: '[data-pl-cy-ok]',
+      title: `어제 못 끝낸 할 일 ${ch.length}개`, body, cls: 'pl-scope-sheet pl-cy-sheet', focusSel: '[data-pl-cy-ok]',
       onClick: (e, close) => {
         const b = e.target.closest('[data-pl-cy]');
         if (b) {

@@ -2029,8 +2029,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.8';
-  const APP_DATE = '2026년 12월 4일';
+  const APP_VERSION = '4.8.1';
+  const APP_DATE = '2026년 12월 5일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.

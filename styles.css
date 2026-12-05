@@ -2685,9 +2685,8 @@ body.bounce-open { overflow: hidden; }
 .pl-rv.empty { padding: 4px 0 6px; }
 .btn.link.pl-rv-add { margin: 0; padding: 6px 0; font-size: 13.5px; text-align: left; }
 #h-pl-top .pl-rv { margin-bottom: 4px; }
-/* 지난 날 못 끝낸 일 옮기기 창 */
+/* 어제 못 끝낸 일 옮기기 창 */
 .pl-cy-sub { margin: -4px 8px 8px; font-size: 13.5px; color: var(--muted); line-height: 1.5; }
-.pl-cy-day { margin: 10px 12px 2px; }
 .pl-cy .pl-sc-item { padding: 9px 10px; }
 .pl-cy .pl-sc-text { flex: 1; }
 .pl-cy-mark { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 8px; border: 1.5px solid color-mix(in srgb, var(--line) 90%, var(--muted)); }

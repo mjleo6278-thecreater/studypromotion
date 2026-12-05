@@ -1,6 +1,6 @@
 // v3.10 테스트: 플래너 2차 (종이 플래너처럼)
 //  ① 진행 칸 빈칸 → ○ → △ → 빈칸 (○은 공부 시간, △는 빼기)  ② 장소·시간 칸과 정렬  ③ 추가 창 장소 칩
-//  ④ 복습 줄: 선생님 넣기·요일·날짜별 체크·홈·고치기·지우기  ⑤ 어제 못 끝낸 일 옮기기 창 (하루 한 번, 골라서, 되돌리기)
+//  ④ 복습 줄: 선생님 넣기·요일·날짜별 체크·홈·고치기·지우기  ⑤ 어제 못 끝낸 일 옮기기 창 (하루 한 번, 골라서, 되돌리기, 4.8.1 어제 것만)
 //  ⑥ 장소·시간 목록: 넣기·순서(키보드)·지우기  ⑦ 주간 보기  ⑧ 기능 끄기  ⑨ 좁은 화면
 const { chromium } = require('playwright');
 const http = require('http');
@@ -325,6 +325,44 @@ function seed() {
   assert(st.tasks.find((t) => t.id === 'y2').due === YDAY && !('from' in st.tasks.find((t) => t.id === 'd0')) && await wordRows() === 1 && !!(await page.$('#pl-todo .pl-carry')), '되돌리면 어제 칸에 다시, 띠도 다시');
   await page.evaluate((k) => App.store.update((s) => { s.tasks.find((t) => t.id === 'y2').due = k; }), TODAY);
   await page.waitForTimeout(100);
+
+  // 4.8.1: 바로 전날(어제) 못 끝낸 일만 묻고, 그 전 날 일은 묻지 않음 (지우지도 않고 그날 칸에 그대로)
+  const OLD = '2026-11-10', OLD2 = '2026-11-17';
+  await page.evaluate(([a, b]) => App.store.update((s) => {
+    s.tasks.push({ id: 'o9', title: '한참 전 숙제', subjectId: 's1', due: a, estimateMin: 20, done: false, part: true, createdAt: 90 },
+      { id: 'o8', title: '그제 단어', subjectId: 's3', due: b, estimateMin: 10, done: false, createdAt: 91 });
+  }), [OLD, OLD2]);
+  await page.evaluate(() => { localStorage.removeItem('studypromotion.plCarryAsk'); Planner.maybeAsk(); });
+  await page.waitForTimeout(600);
+  assert(!(await page.$('.ui-back.in')) && !(await page.evaluate(() => localStorage.getItem('studypromotion.plCarryAsk'))) && !(await page.$('#pl-todo .pl-carry')), '4.8.1: 그 전 날 못 끝낸 일만 남아 있으면 묻지 않고 띠도 없음');
+  await page.evaluate((y) => App.store.update((s) => { s.tasks.push({ id: 'y4', title: '어제 오답 정리', subjectId: 's2', due: y, estimateMin: 25, done: false, createdAt: 92 }); }), YDAY);
+  await page.waitForTimeout(150);
+  const carryText = await page.textContent('#pl-todo .pl-carry');
+  assert(/어제 못 한 할 일 1개/.test(carryText) && /어제 오답 정리/.test(carryText) && !/한참 전|그제 단어|지난 날/.test(carryText), '4.8.1: 오늘 칸 위 띠에는 어제 것만: ' + carryText);
+  await page.evaluate(() => Planner.maybeAsk());
+  await sheetIn(page);
+  const cy2 = await page.$$eval('.ui-back.in [data-pl-cy]', (els) => els.map((e) => e.dataset.plCy).join(','));
+  assert(cy2 === 'y4' && /어제 못 끝낸 할 일 1개/.test(await page.textContent('.ui-back.in .ui-sheet-head')) && /어제 11월 18일/.test(await page.textContent('.ui-back.in .pl-cy-sub')), '4.8.1: 묻는 창에도 어제 것만 (한참 전·그제 일은 없음): ' + cy2);
+  await page.tap('.ui-back.in [data-pl-cy-no]');
+  await sheetGone(page);
+  await page.evaluate(() => App.go('home'));
+  await page.waitForTimeout(200);
+  assert(/어제 못 한 일 1개/.test(await page.textContent('#h-tasks-sub')) && /어제 못 한 할 일 1개/.test(await page.textContent('#h-pl-top .pl-carry')), '4.8.1: 홈의 빨간 글씨와 띠도 어제 것만 셈');
+  await page.evaluate((k) => Planner.open(k), OLD);
+  await page.waitForTimeout(200);
+  st = await state(page);
+  assert((await listIds(page)).includes('o9') && st.tasks.find((t) => t.id === 'o9').due === OLD && st.tasks.find((t) => t.id === 'o8').due === OLD2, '4.8.1: 그 전 날 일은 지워지지 않고 그날 칸에 그대로');
+  await page.tap(row('o9') + ' .pl-title');
+  await sheetIn(page);
+  assert(await page.isVisible('.ui-back.in [data-pl-mi="today"]'), "4.8.1: 그날 칸에서 할 일을 누르면 '오늘로 가져오기'");
+  await page.tap('.ui-back.in [data-pl-mi="today"]');
+  await sheetGone(page);
+  await page.waitForTimeout(150);
+  const o9 = await task(page, 'o9');
+  assert(o9.due === TODAY && o9.from === OLD && o9.part, '4.8.1: 직접 고르면 그 전 날 일도 오늘로 (△·처음 날짜 그대로)');
+  await page.evaluate(() => App.store.update((s) => { s.tasks = s.tasks.filter((t) => !['o9', 'o8', 'y4'].includes(t.id)); }));
+  await page.evaluate(() => Planner.open());
+  await page.waitForTimeout(150);
 
   /* ===== ⑥ 장소·시간 목록 ===== */
   await page.tap(row('d3') + ' .pl-slot');
