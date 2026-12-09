@@ -306,10 +306,10 @@ const SW = 'studypromotion.stopwatch';
   await page.waitForFunction(() => window.App);
   const tabs = await page.$$eval('#ver-tabs [data-ver-tab]', (els) => els.map((e) => ({ v: e.dataset.verTab, on: e.classList.contains('active'), sel: e.getAttribute('aria-selected') })));
   assert(tabs.length >= 9 && tabs[0].v === await page.evaluate(() => App.version) && tabs[0].on && tabs[0].sel === 'true' && tabs.filter((t) => t.on).length === 1, '버전마다 탭 하나, 맨 앞이 지금 버전(' + tabs[0].v + ')이고 처음에 골라져 있음: ' + tabs.map((t) => t.v).join(' '));
-  assert(/버전 4\.8\.1/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
+  assert(/버전 4\.9/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '4.8.1' && /버전 4\.8\.1 · 2026년 12월 5일 업데이트/.test(sh[0].when) && /어제 못 끝낸 일만 물어봐요/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.8.1 소식: 어제 못 끝낸 일만 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '4.9' && /버전 4\.9 · 2026년 12월 9일 업데이트/.test(sh[0].when) && /시험범위 프로모션/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.9 소식: 시험범위 프로모션 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-tab="4.8"]');
   sh = await shown();
   assert(sh.length === 1 && sh[0].v === '4.8' && /버전 4\.8 · 2026년 12월 4일 업데이트/.test(sh[0].when) && /여러 날에 나눠 보는 시험/.test(await page.textContent('#about-news .ver:not([hidden])')) && /다음 일차/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.8 소식: 여러 날 시험 ' + sh[0].when);
@@ -464,7 +464,7 @@ const SW = 'studypromotion.stopwatch';
   await page.tap('#toast .toast-act');
   await page.waitForTimeout(300);
   sh = await shown();
-  assert(await page.evaluate(() => App.view) === 'about' && sh.length === 1 && sh[0].v === '4.8.1' && await page.evaluate(() => { const r = document.querySelector('#news-panel').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), '누르면 앱 소개의 업데이트 소식(이번 버전)으로 감');
+  assert(await page.evaluate(() => App.view) === 'about' && sh.length === 1 && sh[0].v === '4.9' && await page.evaluate(() => { const r = document.querySelector('#news-panel').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), '누르면 앱 소개의 업데이트 소식(이번 버전)으로 감');
   await page.context().close();
 
   /* ===== 8) PC 화면, 어두운 화면 ===== */

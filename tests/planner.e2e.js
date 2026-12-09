@@ -246,7 +246,7 @@ function seed() {
   await page.waitForTimeout(150);
   st = await state(page);
   assert(st.topics.find((n) => n.id === 'k1').done && st.sessions.filter((s) => s.kind === 'done').length === 1 && st.sessions[0].minutes === 30, '플래너에서 끝내면 범위도 체크, 공부 시간 30분은 한 번만');
-  assert(/범위도 체크 ♟/.test(await toastOf(page)) && /\+30분/.test(await toastOf(page)), '알림: ' + await toastOf(page));
+  assert(/범위도 체크/.test(await toastOf(page)) && await page.$('#toast svg.chess-ic') && /\+30분/.test(await toastOf(page)), '알림: ' + await toastOf(page));
   await page.tap(`#pl-list [data-pl-id="${tk1.id}"] .pl-mark`);
   await page.waitForTimeout(150);
   st = await state(page);

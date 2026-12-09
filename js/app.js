@@ -36,7 +36,8 @@
   // opts.action / opts.onAction: 알림 옆에 '되돌리기' 같은 버튼 (5초 동안)
   function toast(msg, opts) {
     const t = $('#toast');
-    t.textContent = msg;
+    // ♛·♟ 글자는 앱의 퀸·폰 그림으로 바꿔 보인다 (4.9: 글꼴마다 이모지 모양이 달라서)
+    if (/[♛♟]/.test(msg)) { try { t.innerHTML = `<span class="toast-msg">${chessHtml(esc(msg))}</span>`; } catch (e) { t.textContent = msg; } } else t.textContent = msg;
     const act = !!(opts && opts.action && opts.onAction);
     if (act) {
       const b = document.createElement('button');
@@ -183,6 +184,7 @@
   // 맨 위에 열려 있는 창(확인 창·선택 시트·메뉴·입력 창·열어 둔 덱)을 하나 닫는다. 닫을 게 있었으면 true
   function closeTopOverlay() {
     if (window.Story && window.Story.back()) return true; // 업데이트 이야기(화면 전체, js/story.js)
+    if (window.Promo && window.Promo.back()) return true; // 시험범위 프로모션 장면 (js/promo.js)
     const askDlg = $('#ask');
     if (!askDlg.hidden) { if (!askDlg.dataset.mustChoose) $('#ask-cancel').click(); return true; }
     if (window.Bounce && window.Bounce.back()) return true; // 이스터에그 게임 (사진 자르기 → 게임 순서로 닫힘)
@@ -260,7 +262,7 @@
         const n = st.topics.find((x) => x.id === got.topic);
         const ep = n ? Scope.examProgress(st.topics, n.examId) : null;
         const ex = n ? st.exams.find((x) => x.id === n.examId) : null;
-        pawn = ep && ep.total && ep.done === ep.total ? ` · 체크메이트! ${ex ? ex.name + ' ' : ''}범위 끝 ♛` : ' · 범위도 체크 ♟';
+        pawn = ep && ep.total && ep.done === ep.total ? ` · 프로모션! ${ex ? ex.name + ' ' : ''}범위 끝 ♛` : ' · 범위도 체크 ♟';
       }
       if (done && got.added) toast(`잘했어요! 할 일 완료${pawn} · 공부 시간 +${Stats.formatMinutes(got.added)}`, { action: '시간 빼기', onAction: () => dropCredit(got.ids) });
       else if (done) toast(`잘했어요! 할 일 하나 완료${pawn}`);
@@ -334,6 +336,10 @@
   // 체스 말 그림 (글꼴마다 체스 기호 모양이 달라서 직접 그린다)
   const PAWN_SVG = '<svg class="pt-piece" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5.2" r="3"/><path d="M7.6 8.6h4.8l-.6 1.3c1.4 1.6 2.4 3.6 2.6 6H5.6c.2-2.4 1.2-4.4 2.6-6z"/><rect x="4.2" y="15.6" width="11.6" height="2.8" rx="1"/></svg>';
   const QUEEN_SVG = '<svg class="pt-piece queen" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 14.8 2.6 6.4l4.2 4L10 3.6l3.2 6.8 4.2-4-.8 8.4z"/><circle cx="2.6" cy="5.6" r="1.4"/><circle cx="10" cy="2.8" r="1.4"/><circle cx="17.4" cy="5.6" r="1.4"/><rect x="3.2" y="15.4" width="13.6" height="3" rx="1"/></svg>';
+
+  // 글 속 ♛·♟을 앱의 퀸·폰 그림으로 (HTML 문자열에 쓴다. 글자색을 따라감)
+  const CHESS_IC = { '♛': QUEEN_SVG.replace('class="pt-piece queen"', 'class="chess-ic"'), '♟': PAWN_SVG.replace('class="pt-piece"', 'class="chess-ic"') };
+  function chessHtml(html) { return String(html).replace(/[♛♟]/g, (c) => CHESS_IC[c]); }
 
   // 체스 진행 표시: 8칸 위를 폰이 전진, 100%면 퀸
   function pawnTrack(pct) {
@@ -559,7 +565,7 @@
       const ep = Scope.examProgress(store.get().topics, n.examId);
       const ex = store.get().exams.find((x) => x.id === n.examId);
       const plus = got && got.added ? ` · 공부 시간 +${Stats.formatMinutes(got.added)}` : '';
-      toast((ep.total && ep.done === ep.total ? `체크메이트! ${ex ? ex.name + ' ' : ''}범위를 모두 끝냈어요 ♛` : `'${n.title}' 끝! 폰이 한 칸 전진 ♟`) + plus,
+      toast((ep.total && ep.done === ep.total ? `프로모션! ${ex ? ex.name + ' ' : ''}범위를 모두 끝냈어요 ♛` : `'${n.title}' 끝! 폰이 한 칸 전진 ♟`) + plus,
         { action: '되돌리기', onAction: () => store.update((s) => {
           const links = Plan.linkState(s);
           const x = s.topics.find((t) => t.id === id);
@@ -838,7 +844,8 @@
     store.update((s) => { const links = Plan.linkState(s); Scope.setDone(s.topics, topicId, true); Plan.syncLinked(s, links, now()); }, { undoable: true });
     const ex = store.get().exams.find((e) => e.id === n.examId);
     const ep = Scope.examProgress(store.get().topics, n.examId);
-    toast(ep.total && ep.done === ep.total ? `체크메이트! ${ex ? ex.name + ' ' : ''}범위를 모두 끝냈어요 ♛` : '범위에서 체크했어요. 폰이 한 칸 전진! ♟');
+    if (ep.total && ep.done === ep.total && window.Promo && window.Promo.active()) return; // 승급 장면이 대신 축하한다 (js/promo.js)
+    toast(ep.total && ep.done === ep.total ? `프로모션! ${ex ? ex.name + ' ' : ''}범위를 모두 끝냈어요 ♛` : '범위에서 체크했어요. 폰이 한 칸 전진! ♟');
   }
 
   const readTimer = (raw) => { try { const s = JSON.parse(raw); return s && (s.mode === 'focus' || s.mode === 'break') ? s : null; } catch (e) { return null; } };
@@ -2029,8 +2036,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.8.1';
-  const APP_DATE = '2026년 12월 5일';
+  const APP_VERSION = '4.9';
+  const APP_DATE = '2026년 12월 9일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
@@ -2398,7 +2405,7 @@
     toast('테마 색: ' + ACCENTS[accent]);
   });
 
-  window.App = { store, focusOn, pawnTrack, ic, $, $$, esc, toast, ask, choose, uid, go, now, render, subjectById, todayKey, openShare, askTopicDone, openDeck,
+  window.App = { store, focusOn, pawnTrack, chessHtml, ic, $, $$, esc, toast, ask, choose, uid, go, now, render, subjectById, todayKey, openShare, askTopicDone, openDeck,
     // 지금 돌고 있는 집중 타이머가 타임테이블에 칠할 구간 (끝나면 이대로 기록된다)
     timerLive: () => (timer.mode === 'focus' && timer.running ? { from: now() - (timer.total - Math.max(0, (timer.endAt - now()) / 1000)) * 1000, to: now(), end: timer.endAt, subjectId: timer.subjectId || null, label: timer.label || null, taskId: timer.taskId || null } : null),
     // 복습 화면 (말로 복습 js/voice.js가 쓴다)
