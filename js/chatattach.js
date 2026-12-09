@@ -268,7 +268,7 @@
   function recHTML(r, memo) {
     const v = recordView(r);
     const goal = v.goal
-      ? `<div class="gx-rec-goal" aria-hidden="true"><i style="width:${v.goal.bar}%"></i></div><p class="gx-rec-gt">${esc(v.goal.pre)}<b>${v.goal.pct}%${v.goal.crown ? ' ♛' : ''}</b></p>`
+      ? `<div class="gx-rec-goal" aria-hidden="true"><i style="width:${v.goal.bar}%"></i></div><p class="gx-rec-gt">${esc(v.goal.pre)}<b>${v.goal.pct}%${v.goal.crown ? ' ' + App.chessHtml('♛') : ''}</b></p>`
       : v.note ? `<p class="gx-rec-gt">${esc(v.note)}</p>` : '';
     const subs = v.subs.length
       ? `<ul class="gx-rec-sub">${v.subs.map((s) => `<li><span>${esc(s.label)}</span><i aria-hidden="true"><b style="width:${s.pct}%${s.color ? `;background:${esc(s.color)}` : ''}"></b></i><em>${esc(fm(s.m))}</em></li>`).join('')}</ul>`

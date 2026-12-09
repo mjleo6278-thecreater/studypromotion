@@ -9,6 +9,7 @@
   if (!A) return;
   const { store, $, $$, esc, toast, ask, uid } = A;
   const fm = (m) => Stats.formatMinutes(m);
+  const QN = A.chessHtml ? A.chessHtml('♛') : '♛'; // 앱의 퀸 그림 (♛ 이모지 대신, 4.9)
   let paceOpen = false;
   let pastOpen = false; // 여러 날 시험: 목록 맨 아래 '끝난 시험' 펼침
   let sx = null;        // 여러 날 시험의 오늘 상태 (Scope.examState, renderBar에서 채움)
@@ -271,7 +272,7 @@
   // 목록 보기 맨 위: 진행률과 자주 쓰는 버튼
   function listHeadHtml(info) {
     const { p, plan, pc } = info;
-    const pace = plan ? (plan.finished ? '다 끝냈어요 ♛' : plan.days > 0 ? `하루 ${fm(plan.perDay)}씩` : `남은 ${fm(plan.left)}`)
+    const pace = plan ? (plan.finished ? `다 끝냈어요 ${QN}` : plan.days > 0 ? `하루 ${fm(plan.perDay)}씩` : `남은 ${fm(plan.left)}`)
       : pc ? (pc.days > 0 ? `하루 ${pc.perDay}개씩` : `남은 ${pc.perDay}개`) : '';
     return `<div class="sl-head">
       <div class="sl-prog"><span class="pawn-track" aria-label="전체 진행률 ${p.pct}%">${A.pawnTrack(p.pct)}</span>
@@ -342,7 +343,7 @@
       ${list || adding ? `<ul class="btree">${list}${adding ? addRow(c.id, c.title) : ''}</ul>` : ''}
       ${onlyLeft && kids.length && !list && !adding && !folded ? '<p class="bcard-done muted">이 과목은 다 끝냈어요</p>' : ''}
       ${folded ? '' : listMode ? addFormHtml(c.id) : `<button class="badd" data-add="${esc(c.id)}">＋ 공부할 내용 추가</button>`}
-      ${doneAll ? '<div class="bstamp" aria-hidden="true">♛ 승급</div>' : ''}
+      ${doneAll ? `<div class="bstamp" aria-hidden="true">${QN}<span>승급</span></div>` : ''}
     </div>`;
   }
 
@@ -479,7 +480,7 @@
     const ex = exam();
     const dday = plan.parts && plan.next ? `다음 시험 ${esc(Scope.dayLabel(ex, plan.next, Date.now()))} ${esc(plan.next.cards.map((c) => c.title).join('·'))}`
       : plan.days > 0 ? `시험까지 ${plan.days}일` : plan.days === 0 ? '오늘 시험' : '시험 끝';
-    const today = plan.finished ? '모든 범위를 끝냈어요 ♛'
+    const today = plan.finished ? `모든 범위를 끝냈어요 ${QN}`
       : plan.todayLeft ? `오늘 할 양 <b>${fm(plan.todayLeft)}</b> 남음` : '오늘 할 양 <b>완료 ✓</b>';
     const behind = !plan.finished && plan.behind > 0 ? `<span class="bp-behind">밀린 양 ${fm(plan.behind)}</span>` : '';
     el.innerHTML = `<button class="bp-row" id="bp-toggle" aria-expanded="${paceOpen}">
@@ -503,7 +504,7 @@
     const rows = plan.parts.map((x) => {
       const day = sx ? sx.dayOf(x.cardId) : null;
       return `<div class="xd-pg-row${x.left <= 0 ? ' done' : ''}"><span class="xd-pg-nm" style="--c:${esc(x.color || '#8f8f8f')}">${esc(x.title)} <small>${esc(Scope.dayLabel(ex, day || { n: x.n, date: x.date }, now))}</small></span>` +
-        `<span class="xd-pg-lf">${x.left > 0 ? '남은 ' + fm(x.left) : '다 끝냄 ♛'}</span><span class="xd-pg-td">${x.left > 0 ? (x.todayLeft > 0 ? '오늘 ' + fm(x.todayLeft) : '오늘 몫 ✓') : ''}</span></div>`;
+        `<span class="xd-pg-lf">${x.left > 0 ? '남은 ' + fm(x.left) : '다 끝냄 ' + QN}</span><span class="xd-pg-td">${x.left > 0 ? (x.todayLeft > 0 ? '오늘 ' + fm(x.todayLeft) : '오늘 몫 ✓') : ''}</span></div>`;
     }).join('');
     const shut = sx ? sx.days.filter((d) => !d.cards.some((c) => sx.open.has(c.id))) : [];
     const shutText = shut.length ? ` 시험이 끝난 ${shut.map((d) => d.n).join('·')}일차 과목은 빠져요.` : '';
@@ -929,10 +930,23 @@
       while (card.parentId) card = byId(card.parentId);
       const cp = Scope.progress(st().topics, card.id);
       const ep = Scope.examProgress(st().topics, examId);
-      if (ep.total && ep.done === ep.total) cheer = `체크메이트! ${exam().name} 범위를 모두 끝냈어요 ♛`;
+      // 시험 전체를 처음 끝냈으면 승급 장면(js/promo.js)이 축하하니 알림 글은 빼고 공부 시간만
+      if (ep.total && ep.done === ep.total) cheer = window.Promo && window.Promo.active() ? '' : `프로모션! ${exam().name} 범위를 모두 끝냈어요 ♛`;
       else if (cp.state === 'all') cheer = `'${card.title}' 승급 ♛ 남은 항목 ${ep.total - ep.done}개`;
+      if (cp.state === 'all') stampCard(card.id);
     }
     creditToast(got, cheer);
+  }
+  // 과목 하나를 다 끝낸 순간: 그 카드가 한 번 반짝이고 승급 도장이 찍힌다 (4.9)
+  function stampCard(cardId) {
+    requestAnimationFrame(() => {
+      const c = cardsEl.querySelector(`.bcard[data-id="${CSS.escape(cardId)}"]`);
+      if (!c) return;
+      c.classList.remove('just-promoted');
+      void c.offsetWidth;
+      c.classList.add('just-promoted');
+      setTimeout(() => c.classList.remove('just-promoted'), 1600);
+    });
   }
   function creditToast(got, cheer) {
     if (got && got.added) {

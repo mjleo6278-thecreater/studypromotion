@@ -142,7 +142,7 @@ test('이스터에그: 해시가 바뀌지 않는다 (이미 넣어 둔 이름�
   assert.strictEqual(Egg.key('스터디프로모션'), 'cmbjycfyzq');
   assert.strictEqual(Egg.key('체크메이트'), 'w6myrxs27j');
   assert.strictEqual(Egg.key('체크 메이트 님'), 'w6myrxs27j');
-  assert.strictEqual(Object.keys(Egg.KEYS).length, 14); // 일곱 사람 × (성까지 / 이름만)
+  assert.strictEqual(Object.keys(Egg.KEYS).length, 16); // 여덟 사람 × (성까지 / 이름만)
 });
 
 test('이스터에그: 아이디어를 준 사람은 아이디어 몫으로 보이고, 다른 비밀 단어와 겹치지 않는다', () => {

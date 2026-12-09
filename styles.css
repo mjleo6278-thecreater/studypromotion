@@ -3679,3 +3679,100 @@ body.gc-showing .toast { bottom: auto; top: calc(66px + env(safe-area-inset-top)
 .ui-ee-pick .ee-pk-form { margin-top: 4px; }
 .ui-ee-pick .ee-pk-foot { display: flex; justify-content: flex-end; margin-top: 12px; padding-bottom: 4px; }
 @media (hover: hover) { :where(:root:not(.touch)) .xd-past:hover { border-color: var(--accent); color: var(--text); } :where(:root:not(.touch)) .ee-chip:hover { border-color: var(--danger); } :where(:root:not(.touch)) .ee-add:hover { border-color: var(--accent); } }
+
+/* ===== 4.9 시험범위 프로모션 (js/promo.js) + 과목 승급 도장·퀸 그림 ===== */
+.chess-ic { display: inline-block; width: 1.05em; height: 1.05em; vertical-align: -.16em; fill: currentColor; flex: none; }
+.bstamp { display: inline-flex; align-items: center; gap: 3px; }
+.bstamp .chess-ic { width: 1.1em; height: 1.1em; vertical-align: 0; }
+.bcard.just-promoted { animation: promo-glow 1.4s ease-out 1; }
+.bcard.just-promoted .bstamp { animation: promo-stamp .55s cubic-bezier(.2, 1.5, .45, 1) .12s 1 both; }
+@keyframes promo-glow {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--done) 0%, transparent); }
+  25% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--done) 55%, transparent), 0 0 26px 6px color-mix(in srgb, var(--done) 35%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--done) 0%, transparent); }
+}
+@keyframes promo-stamp {
+  0% { transform: rotate(-12deg) scale(2); opacity: 0; }
+  100% { transform: rotate(-12deg) scale(1); opacity: .85; }
+}
+
+.promo {
+  position: fixed; inset: 0; z-index: 1050; display: grid; place-items: center; overflow: hidden;
+  background: rgba(8, 10, 12, .86); opacity: 0; transition: opacity .25s; outline: none;
+  -webkit-tap-highlight-color: transparent; color: #fff;
+}
+.promo.in { opacity: 1; }
+.promo.out { opacity: 0; transition-duration: .2s; }
+.promo-burst { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.promo-burst i { position: absolute; display: block; border-radius: 1px; will-change: transform; }
+.promo-burst i.round { border-radius: 50%; }
+.promo-burst .cf-a { background: var(--accent); }
+.promo-burst .cf-w { background: #fff; }
+.promo-burst .cf-l { background: #eeeed2; }
+.promo-burst .cf-g { background: #8fc6a6; }
+.promo-stage { grid-area: 1 / 1; width: min(86vw, 440px); display: flex; flex-direction: column; align-items: center; gap: 26px; transition: opacity .3s, transform .4s; }
+.promo.carded .promo-stage { opacity: 0; transform: translateY(-30px) scale(.94); }
+.promo-track { position: relative; width: 100%; aspect-ratio: 8 / 1; display: grid; grid-template-columns: repeat(8, 1fr); border-radius: 6px; box-shadow: 0 0 0 2px rgba(255, 255, 255, .25); }
+.promo-track .pt-sq { position: relative; z-index: 1; transition: background-color .2s; }
+.promo-track .pt-sq:first-of-type { border-radius: 6px 0 0 6px; }
+.promo-track .pt-sq:nth-of-type(8) { border-radius: 0 6px 6px 0; transition: background-color .2s, box-shadow .3s; }
+.promo.promoted .promo-track .pt-sq:nth-of-type(8) { background: var(--accent); box-shadow: 0 0 0 3px #fff, 0 0 36px 12px color-mix(in srgb, var(--accent) 80%, transparent); z-index: 2; }
+.promo-rays {
+  position: absolute; z-index: 0; right: calc(100% / 16 - 150px); top: 50%; width: 300px; height: 300px; margin-top: -150px; border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--accent) 45%, transparent) 0 8deg, transparent 8deg 22deg);
+  -webkit-mask: radial-gradient(circle, #000 22%, transparent 70%); mask: radial-gradient(circle, #000 22%, transparent 70%);
+  opacity: 0; transform: scale(.4); pointer-events: none;
+}
+.promo.promoted .promo-rays { opacity: 1; transform: scale(1); transition: opacity .3s, transform .5s cubic-bezier(.2, 1.3, .4, 1); animation: promo-spin 9s linear infinite; }
+@keyframes promo-spin { to { rotate: 360deg; } }
+.promo-piece { position: absolute; z-index: 3; left: 0; top: 0; width: 12.5%; height: 100%; display: grid; place-items: center; pointer-events: none; }
+.promo-piece > span { grid-area: 1 / 1; width: 78%; height: 78%; display: grid; place-items: center; }
+.promo-piece svg { width: 100%; height: 100%; fill: #1f2328; stroke: #fff; stroke-width: .8; paint-order: stroke; }
+.promo-queen { opacity: 0; transform: scale(.3) translateY(30%); }
+.promo-queen svg { fill: #fff; stroke: none; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, .35)); }
+.promo.promoted .promo-pawn { opacity: 0; transform: scale(.4); transition: opacity .15s, transform .15s; }
+.promo.promoted .promo-queen { opacity: 1; transform: none; transition: opacity .2s .08s, transform .45s .08s cubic-bezier(.2, 1.6, .4, 1); }
+.promo-title { margin: 0; text-align: center; font-size: clamp(30px, 9vw, 44px); font-weight: 900; letter-spacing: -.02em; line-height: 1.1; opacity: 0; transform: scale(.7); }
+.promo-title small { display: block; margin-top: 8px; font-size: 15px; font-weight: 600; letter-spacing: 0; color: color-mix(in srgb, var(--accent) 55%, #fff); }
+.promo.promoted .promo-title { opacity: 1; transform: none; transition: opacity .25s .15s, transform .45s .15s cubic-bezier(.2, 1.5, .4, 1); }
+.promo-card {
+  grid-area: 1 / 1; position: relative; z-index: 2; width: min(88vw, 360px); max-height: calc(100% - 24px); overflow: auto;
+  background: var(--surface); color: var(--text); border-radius: 22px; padding: 26px 20px 18px; text-align: center;
+  box-shadow: 0 18px 50px rgba(0, 0, 0, .4); animation: promo-card-in .45s cubic-bezier(.2, 1.2, .4, 1) both;
+}
+.promo-card[hidden] { display: none; }
+@keyframes promo-card-in { from { opacity: 0; transform: translateY(40px) scale(.96); } to { opacity: 1; transform: none; } }
+.promo-crown { width: 78px; height: 78px; margin: 0 auto 12px; border-radius: 50%; background: var(--accent); display: grid; place-items: center; box-shadow: 0 0 0 7px var(--accent-soft); }
+.promo-crown svg { width: 48px; height: 48px; fill: #fff; stroke: none; }
+.promo-card h2 { margin: 0; font-size: 28px; font-weight: 900; letter-spacing: -.02em; }
+.promo-card p { margin: 6px 0 0; font-size: 14.5px; line-height: 1.5; color: var(--muted); }
+.promo-card p b { color: var(--text); }
+.promo-mini { display: grid; width: 100%; height: 22px; margin: 16px 0 14px; }
+.promo-mini .pt-piece { width: 17px; height: 17px; }
+.promo-stats { display: flex; border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.promo-stats div { flex: 1; padding: 9px 4px; }
+.promo-stats div + div { border-left: 1px solid var(--line); }
+.promo-stats small { display: block; font-size: 11.5px; color: var(--muted); }
+.promo-stats b { display: block; margin-top: 2px; font-size: 17px; }
+.promo-card .btn { display: block; width: 100%; margin-top: 10px; padding: 12px; font-size: 15px; }
+.promo-card .promo-share { margin-top: 14px; }
+@media (max-height: 520px) {
+  .promo-stage { gap: 14px; width: min(70vw, 420px); }
+  .promo-card { width: min(92vw, 520px); padding: 14px 16px 12px; display: grid; grid-template-columns: auto 1fr 1fr; gap: 4px 12px; text-align: left; align-items: center; }
+  .promo-crown { grid-row: 1 / span 2; width: 54px; height: 54px; margin: 0; box-shadow: 0 0 0 5px var(--accent-soft); }
+  .promo-crown svg { width: 32px; height: 32px; }
+  .promo-card h2 { font-size: 22px; grid-column: 2 / span 2; justify-self: start; text-align: left; }
+  .promo-card p { grid-column: 2 / span 2; margin: 0; font-size: 13px; justify-self: start; text-align: left; }
+  .promo-card p br { display: none; }
+  .promo-mini { grid-column: 1 / span 3; margin: 8px 0 4px; height: 18px; }
+  .promo-stats { grid-column: 1 / span 3; }
+  .promo-card .btn, .promo-card .promo-share { margin-top: 6px; padding: 10px; }
+  .promo-card .promo-share { grid-column: 1 / span 2; }
+  .promo-card .promo-close { grid-column: 3; }
+}
+/* 장면이 떠 있는 동안 알림(공부 시간 넣음·시간 빼기)은 위쪽에 — 카드 버튼을 가리지 않게 */
+body.promo-open .toast { bottom: auto; top: 14px; transform: translateX(-50%) translateY(-20px); }
+body.promo-open .toast.show { transform: translateX(-50%) translateY(0); }
+@media (prefers-reduced-motion: reduce) {
+  .promo, .promo-card, .bcard.just-promoted, .bcard.just-promoted .bstamp { animation: none !important; transition: none !important; }
+}

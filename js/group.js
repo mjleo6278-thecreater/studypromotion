@@ -464,7 +464,7 @@
     if (goal.day) {
       html += `<div class="gr-goal">
         <div class="gr-goal-top"><b>하루 목표</b><span class="muted small">한 사람당 ${fmt(goal.day)}</span></div>
-        <p class="gr-goal-val">오늘 <b>${sm.achieved.length}</b><span>/ ${g.ms.length}명</span> 승급${sm.achieved.length && sm.achieved.length === g.ms.length ? ' · 모두 달성 ♛' : ''}</p>
+        <p class="gr-goal-val">오늘 <b>${sm.achieved.length}</b><span>/ ${g.ms.length}명</span> 승급${sm.achieved.length && sm.achieved.length === g.ms.length ? ' · 모두 달성 ' + App.chessHtml('♛') : ''}</p>
         <ul class="gr-crowns">${sm.rows.map((r) => { const ok = r.today >= goal.day; return `<li class="${ok ? 'ok' : ''}">${av(r.m, { crown: ok })}<small>${ok ? '달성' : Math.floor((r.today / goal.day) * 100) + '%'}</small></li>`; }).join('')}</ul>
       </div>`;
     }
@@ -472,7 +472,7 @@
       html += `<div class="gr-goal">
         <div class="gr-goal-top"><b>주간 목표</b><span class="muted small">다 같이 ${fmt(goal.week)}</span></div>
         <div class="gr-week-row"><span class="pawn-track" aria-label="진행률 ${sm.weekPct}%">${App.pawnTrack(sm.weekDone ? 100 : sm.weekPct)}</span><b>${sm.weekPct}%</b></div>
-        <p class="muted small">${sm.weekDone ? `이번 주 ${fmt(sm.weekTotal)} · 목표 달성! 다 같이 퀸으로 승급했어요 ♛` : `지금까지 ${fmt(sm.weekTotal)} · 남은 ${fmt(sm.remain)} · 일요일까지 ${sm.left}일, 하루 ${fmt(sm.perDay)}씩`}</p>
+        <p class="muted small">${sm.weekDone ? `이번 주 ${fmt(sm.weekTotal)} · 목표 달성! 다 같이 퀸으로 승급했어요 ${App.chessHtml('♛')}` : `지금까지 ${fmt(sm.weekTotal)} · 남은 ${fmt(sm.remain)} · 일요일까지 ${sm.left}일, 하루 ${fmt(sm.perDay)}씩`}</p>
       </div>`;
     }
     return html + '</div>';
@@ -502,7 +502,7 @@
     else line = `다 같이 지난주 ${fmt(sm.lastTotal)}${goal.week ? (sm.lastDone ? ' · 주간 목표 달성 ♛' : ` · 주간 목표의 ${Math.floor((sm.lastTotal / goal.week) * 100)}%`) : ''}`;
     return `<div class="panel gr-ranks">
       <div class="panel-head"><h2>공부 시간</h2><div class="seg gr-tabs" role="group" aria-label="기간">${tabs.map(([k, t]) => `<button class="seg-btn${k === tab ? ' active' : ''}" type="button" data-gr-tab="${k}" aria-pressed="${k === tab}">${t}</button>`).join('')}</div></div>
-      <p class="gr-sum muted small">${esc(line)}</p>
+      <p class="gr-sum muted small">${App.chessHtml(esc(line))}</p>
       <ol class="gr-list">${rows}</ol>
       <p class="gr-tip muted small">이름을 누르면 이번 주 기록을 보고 응원을 보낼 수 있어요.</p>
     </div>`;
@@ -618,7 +618,7 @@
     const el = $('#gr-goal-hint');
     if (!el) return;
     const day = +$('#gr-goal-day').value, n = +el.dataset.n || 1;
-    el.textContent = day ? `참고: ${n}명이 하루 ${fmt(day)}씩 5일 공부하면 한 주에 ${fmt(day * 5 * n)}이에요.` : '하루 목표를 채운 사람은 순위와 출석표에 왕관(♛)이 붙어요.';
+    el.innerHTML = day ? esc(`참고: ${n}명이 하루 ${fmt(day)}씩 5일 공부하면 한 주에 ${fmt(day * 5 * n)}이에요.`) : `하루 목표를 채운 사람은 순위와 출석표에 왕관(${App.chessHtml('♛')})이 붙어요.`;
   }
   doc.addEventListener('change', (e) => { if (e.target && e.target.id === 'gr-goal-day') goalHint(); });
   const readGoal = () => ({ day: +$('#gr-goal-day').value || 0, week: +$('#gr-goal-week').value || 0 });
