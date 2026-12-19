@@ -34,6 +34,11 @@
  *   본문은 16KB까지. 사진·단어장을 붙인 say만 1.6MB까지 받는다
  *   사람은 Firebase 사용자 번호를 SHA-256으로 바꾼 값('group:' + 번호, 벽 튕기기와 다른 값)으로만 가리킨다. 이메일·이름은 받지 않는다
  *
+ * 겨울 시즌 전체 순위 (v5.0, 앱 쪽은 js/season.js, 서버 쪽 처리는 worker/src/season.js). AI 도우미 설정(OPEN_TO, 하루 횟수)과 상관없다
+ *   GET  /season  (로그인 확인표는 있어도 되고 없어도 된다)
+ *   POST /season  Authorization: Bearer <확인표>  { d: { 날짜: 분 }, k 등급, name 별명(처음 참여할 때) } · { name, rename: true } · { leave: true }
+ *   타이머·스톱워치·잠금 타이머로 잰 시간만 (앱이 직접 기록을 빼고 보낸다). 사람 번호는 'season:' + 사용자 번호의 SHA-256
+ *
  * 말로 복습: 같은 뜻인지 묻기 (v4.5.1, 앱 쪽은 js/voice.js). 카드 뜻과 글자가 달라 앱이 틀렸다고 볼 때만 묻는다
  *   POST /judge  Authorization: Bearer <확인표>   { q: 문제 낱말, a: 카드의 뜻, said: [음성 인식이 적은 글 1~3개] }
  *   답:          { ok: true|false, left: 299 } 또는 { ok, unlimited: true }. 세컨드 하루 횟수와 따로 센다(JUDGE_LIMIT)
@@ -53,6 +58,7 @@
  *   OWNER_EMAILS         횟수 제한이 없는 구글 계정 이메일 (쉼표로 여러 개). 공개 저장소에 적지 않는다
  */
 import { groupOp, GROUP_STORE, OPS as GROUP_OPS } from './group.js';
+import { seasonOp, SEASON, SEASON_STORE, cleanDays, cleanName as cleanSeasonName, kstDay } from './season.js';
 
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 const DEFAULT_MODEL = '@cf/google/gemma-4-26b-a4b-it';
@@ -176,6 +182,7 @@ export class Counter {
   async fetch(request) {
     const msg = await request.json();
     if (String(msg.op).startsWith('board')) return Response.json(await boardOp(this.state.storage, msg)); // 벽 튕기기 순위 저장소 (아래)
+    if (String(msg.op).startsWith('season-')) return Response.json(await seasonOp(this.state.storage, msg)); // 겨울 시즌 순위 저장소 (season.js)
     if (String(msg.op).startsWith('group-')) { // 그룹 스터디 저장소 (group.js). 못 하면 400(서버 문제면 503)
       const r = await groupOp(this.state.storage, msg);
       return Response.json(r, { status: r && r.error ? (r.error === 'server' ? 503 : 400) : 200 });
@@ -310,6 +317,44 @@ async function bounce(request, env, deps, now, json) {
   if (r.error) return json(r, 400);
   return json(Object.assign({ signedIn: true }, r));
 }
+
+/* ---------- 겨울 시즌 전체 순위 요청 (v5.0, 자세한 약속은 season.js) ---------- */
+const SEASON_LATE = 14; // 시즌이 끝난 뒤에도 이 날 수 동안은 마지막 날 기록을 올릴 수 있다
+async function season(request, env, deps, now, json) {
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  const post = request.method === 'POST';
+  let user = null;
+  if (bearer) {
+    try { user = await verifyToken(bearer[1], env.FIREBASE_PROJECT_ID, { now, fetch: deps.fetch }); }
+    catch (e) { if (post) return json({ error: 'server' }, 503); } // 보기만 할 때는 로그인 없이 보여 준다
+  }
+  if (post && !user) return json({ error: 'login' }, 401);
+  const id = user ? await fingerprint('season:' + user.sub) : null;
+  const owner = !!user && isOwner(user, env);
+  const store = env.COUNTER.get(env.COUNTER.idFromName(SEASON_STORE));
+  const call = async (msg) => (await store.fetch('https://season/', { method: 'POST', body: JSON.stringify(Object.assign({ id, owner, at: now }, msg)) })).json();
+  if (!post) return json(Object.assign({ signedIn: !!user }, await call({ op: 'season-get' })));
+
+  let body = null;
+  try { body = await request.json(); } catch (e) { /* 아래에서 거절 */ }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'bad' }, 400);
+  if (body.remove != null) {
+    if (!owner) return json({ error: 'owner' }, 403);
+    return json(Object.assign({ signedIn: true }, await call({ op: 'season-remove', target: String(body.remove).slice(0, 64) })));
+  }
+  if (body.leave === true) return json(Object.assign({ signedIn: true }, await call({ op: 'season-leave' })));
+  const name = body.name == null || body.name === '' ? null : cleanSeasonName(body.name);
+  if (body.name != null && body.name !== '' && !name) return json({ error: 'badname' }, 400);
+  const days = body.d == null ? null : cleanDays(body.d, now);
+  if (body.d != null && !days) return json({ error: 'bad' }, 400);
+  if (days && kstDay(now) > addDays(SEASON.end, SEASON_LATE)) return json({ error: 'over' }, 400);
+  const k = Number.isInteger(body.k) && body.k >= 0 && body.k <= 4 ? body.k : 0;
+  if (!days && !(name && body.rename === true)) return json({ error: 'bad' }, 400);
+  const r = await call({ op: 'season-put', name, days, k, rename: body.rename === true });
+  if (r.error) return json(r, 400);
+  return json(Object.assign({ signedIn: true }, r));
+}
+const addDays = (key, n) => new Date(Date.parse(key + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 
 /* ---------- 그룹 스터디 요청 ---------- */
 const GROUP_BODY_MAX = 16000;    // 앱이 보내는 본문은 많아야 1KB쯤
@@ -458,6 +503,10 @@ export async function handle(request, env, deps, ctx) {
   if (url.pathname === '/bounce' && (request.method === 'GET' || request.method === 'POST')) {
     if (origin && allowed.length && !allowed.includes(origin)) return json({ error: 'origin' }, 403);
     return bounce(request, env, deps, now, json);
+  }
+  if (url.pathname === '/season' && (request.method === 'GET' || request.method === 'POST')) {
+    if (origin && allowed.length && !allowed.includes(origin)) return json({ error: 'origin' }, 403);
+    return season(request, env, deps, now, json);
   }
   if (url.pathname === '/group' && (request.method === 'GET' || request.method === 'POST')) {
     if (origin && allowed.length && !allowed.includes(origin)) return json({ error: 'origin' }, 403);
