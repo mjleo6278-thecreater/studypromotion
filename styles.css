@@ -3988,3 +3988,124 @@ html.winter:not(.off-winter) .tier-pc .scarf { stroke-width: .4; }
 .wr-tier span { display: flex; flex-direction: column; }
 .wr-tier small { font-size: 12.5px; color: var(--accent-text, var(--accent)); font-weight: 600; }
 .ss-rank .panel-head .btn { margin: 0; }
+
+/* ================================================================
+   방학 준비 (처음 안내, 5.0, js/ot.js): 카드 4장 + 홈 띠 + 홈 두 곳 짚어 주기
+   ================================================================ */
+html.ot-on, html.ot-on body { overflow: hidden; }
+.ot { position: fixed; inset: 0; z-index: 1035; background: var(--bg); opacity: 0; transform: translateY(14px); transition: opacity .2s ease, transform .2s ease; }
+.ot.in { opacity: 1; transform: none; }
+.ot.out { opacity: 0; pointer-events: none; }
+.ot-in { height: 100%; max-width: 480px; margin: 0 auto; display: flex; flex-direction: column; padding: env(safe-area-inset-top, 0) 0 env(safe-area-inset-bottom, 0); }
+.ot-top { display: flex; align-items: center; gap: 10px; padding: 10px 8px 6px 18px; }
+.ot-title { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; font-size: 14px; white-space: nowrap; }
+.ot-title .ic { width: 18px; height: 18px; color: var(--accent); }
+.ot-dots { flex: 1; display: flex; gap: 5px; justify-content: center; }
+.ot-dots i { width: 22px; height: 5px; border-radius: 3px; background: var(--line); transition: background .2s; }
+.ot-dots i.done { background: var(--text); }
+.ot-dots i.on { background: var(--accent); }
+.ot-count { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.icon-btn.ot-x { width: 44px; height: 44px; }
+.icon-btn.ot-x .ic { width: 20px; height: 20px; }
+.ot-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 12px 20px 20px; display: flex; flex-direction: column; gap: 14px; }
+.ot-h { font-size: 24px; font-weight: 800; letter-spacing: -0.02em; line-height: 1.3; margin: 8px 0 0; outline: none; }
+.ot-lead { margin: -4px 0 2px; color: var(--muted); line-height: 1.55; font-size: 15px; }
+.ot-lead b { color: var(--text); }
+.ot-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: var(--bg); }
+.ot-foot-r { display: flex; align-items: center; gap: 12px; }
+.ot-foot .btn { margin: 0; }
+.ot-foot .btn.link { padding: 10px 2px; color: var(--muted); font-size: 14px; }
+.ot-foot .btn.link.ot-prev { color: var(--text); }
+.ot-next { min-width: 100px; padding: 12px 18px; font-size: 15.5px; }
+
+/* ① 방학 날짜 */
+.ot-sug { font: inherit; display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 14px; border-radius: 14px; border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--text); text-align: left; cursor: pointer; }
+.ot-sug-t { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.ot-sug-t b { font-size: 15px; }
+.ot-sug-t span { font-size: 13px; color: var(--muted); line-height: 1.4; }
+.ot-sug-go { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 8px 12px; border-radius: 999px; background: var(--ink); color: var(--ink-text); font-size: 13px; font-weight: 700; white-space: nowrap; }
+.ot-sug.on .ot-sug-go { background: var(--accent); color: #fff; }
+.ot-sug-go .ic { width: 15px; height: 15px; stroke-width: 2.6; }
+.ot-dates { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 440px) { .ot-dates { grid-template-columns: 1fr 1fr; } }
+.ot-span { margin: 0; font-size: 14.5px; line-height: 1.55; }
+.ot-span small { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.5; }
+.ot-err { margin: 0; color: var(--danger); font-size: 13.5px; line-height: 1.5; }
+.ot-err[hidden] { display: none; }
+.ot-note { margin: 0; line-height: 1.5; }
+
+/* ② 목표 등급 */
+.ot-tiers { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.ot-tier { font: inherit; display: grid; grid-template-columns: auto 1fr; grid-template-areas: 'p t' 'p s'; align-items: center; gap: 1px 10px; padding: 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--surface); color: var(--text); text-align: left; cursor: pointer; }
+.ot-tier .tier-pc { grid-area: p; width: 40px; height: 40px; }
+.ot-tier-t { grid-area: t; display: flex; flex-direction: column; min-width: 0; }
+.ot-tier-t b { font-size: 16px; }
+.ot-tier-t span { font-size: 14px; font-weight: 700; color: var(--accent-text, var(--accent)); }
+.ot-tier small { grid-area: s; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ot-tier.on { border-color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+/* ③ 겨울 시즌 · 전체 순위 */
+.ot-ladder { list-style: none; margin: 0; padding: 12px 8px 10px; display: flex; align-items: flex-end; justify-content: space-between; border-radius: 14px; background: var(--surface); border: 1px solid var(--line); }
+.ot-ladder li { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.ot-ladder .tier-pc { width: 30px; height: 30px; margin-bottom: 2px; }
+.ot-ladder b { font-size: 12.5px; }
+.ot-ladder small { font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ot-ladder .ot-arrow { color: var(--line); font-size: 18px; font-weight: 700; align-self: center; padding-bottom: 12px; }
+.ot-rules { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.5; }
+.ot-rank { padding: 14px; border-radius: 14px; border: 1.5px solid var(--accent); background: var(--accent-soft); display: flex; flex-direction: column; gap: 10px; }
+.ot-rank-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.ot-rank-h .ic { width: 22px; height: 22px; color: var(--accent); }
+.ot-rank-h b { font-size: 16px; }
+.ot-count { margin-left: auto; font-size: 12.5px; font-weight: 700; color: var(--accent-text, var(--accent)); }
+.ot-rank-p { margin: 0; font-size: 14px; }
+.ot-rank-row { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.ot-rank-row .wv-f { flex: 1; min-width: 150px; }
+.ot-rank-row input { background: var(--surface); }
+.ot-rank-row .btn { margin: 0; padding: 11px 14px; }
+.ot-safe { margin: 0; line-height: 1.5; }
+.ot-joined { margin: 0; display: flex; gap: 6px; align-items: flex-start; font-size: 14px; line-height: 1.5; }
+.ot-joined .ic { width: 18px; height: 18px; color: var(--accent); flex: none; margin-top: 2px; stroke-width: 2.6; }
+
+/* ④ 겨울 꾸밈 (미리 보기는 스위치를 따라 바로 바뀐다: html.off-winter) */
+.ot-deco { position: relative; height: 150px; border-radius: 16px; overflow: hidden; background: linear-gradient(180deg, var(--accent-soft), var(--surface)); border: 1px solid var(--line); display: flex; align-items: flex-end; justify-content: center; }
+.ot-deco .sp-snow i { animation-name: ot-snow; }
+@keyframes ot-snow { to { transform: translate(14px, 175px); } }
+.ot-deco-pcs { position: relative; display: flex; gap: 16px; padding-bottom: 20px; }
+.ot-deco-pcs .tier-pc { width: 48px; height: 48px; }
+.check-field.ot-switch { font-size: 16px; font-weight: 600; padding: 12px 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); margin: 0; justify-content: space-between; }
+.check-field.ot-switch input { order: 2; margin-left: auto; }
+
+/* 홈 띠 */
+.ot-strip { display: flex; align-items: stretch; margin: 0 0 14px; border: 1.5px solid var(--accent); border-radius: var(--radius); background: var(--accent-soft); overflow: hidden; }
+.ot-strip[hidden] { display: none; }
+.ot-strip-go { font: inherit; flex: 1; display: flex; align-items: center; gap: 10px; padding: 12px 4px 12px 14px; border: 0; background: none; color: var(--text); text-align: left; cursor: pointer; min-width: 0; }
+.ot-strip-go .ic { width: 24px; height: 24px; color: var(--accent); flex: none; }
+.ot-strip-go span { flex: 1; display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.ot-strip-go b { font-size: 15px; }
+.ot-strip-go small { font-size: 12.5px; color: var(--muted); }
+.ot-strip-go i { font-style: normal; font-size: 20px; color: var(--muted); }
+.icon-btn.ot-strip-x { width: 44px; flex: none; border-radius: 0; }
+
+/* 설정: 방학 준비 다시 하기 */
+.ot-again { display: flex; align-items: center; justify-content: space-between; gap: 8px 10px; flex-wrap: wrap; margin: -4px 0 12px; font-size: 14px; }
+.ot-again[hidden] { display: none; }
+.ot-again small { font-size: 12px; }
+.ot-again .btn { margin: 0; }
+
+/* 홈 두 곳 짚어 주기 */
+.ot-spot { position: fixed; inset: 0; z-index: 1035; cursor: pointer; opacity: 0; transition: opacity .2s ease; }
+.ot-spot.in { opacity: 1; }
+.ot-hole { position: fixed; border-radius: 18px; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .62); outline: 2px solid var(--accent); outline-offset: 2px; transition: left .25s ease, top .25s ease, width .25s ease, height .25s ease; pointer-events: none; }
+.ot-tip { position: fixed; padding: 14px 16px 12px; border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 10px 30px rgba(0, 0, 0, .3); transition: top .25s ease, left .25s ease; cursor: default; }
+.ot-tip b { font-size: 16px; }
+.ot-tip p { margin: 6px 0 10px; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.ot-tip-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ot-tip-foot .btn { margin: 0; padding: 8px 16px; font-size: 14px; }
+@media (prefers-reduced-motion: reduce) {
+  .ot, .ot-spot, .ot-hole, .ot-tip { transition: none; }
+}
+@media (max-height: 520px) {
+  .ot-h { font-size: 20px; margin-top: 2px; }
+  .ot-body { gap: 10px; padding-top: 6px; }
+  .ot-deco { height: 96px; }
+}

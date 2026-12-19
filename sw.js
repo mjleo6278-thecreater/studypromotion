@@ -45,6 +45,7 @@ const ASSETS = [
   './js/groupchat.js',
   './js/chatattach.js',
   './js/season.js',
+  './js/ot.js',
   './js/story.js',
   // 업데이트 이야기(컷씬). 목록은 cutscene/index.html의 스크립트와 같아야 한다 (tools/build.js가 확인)
   './cutscene/index.html',
@@ -56,6 +57,10 @@ const ASSETS = [
   './cutscene/audio.js',
   './cutscene/shower.js',
   './cutscene/player.js',
+  // 업데이트 이야기 #2 (5.0 겨울). ?ed=new는 새로 설치한 사람용 '기본 + 겨울' 편 (같은 파일)
+  './cutscene/winter.html',
+  './cutscene/winter-sets.js',
+  './cutscene/winter.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',

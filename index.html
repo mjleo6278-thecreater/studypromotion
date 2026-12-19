@@ -650,6 +650,7 @@
           </div>
         </div>
         <label class="check-field wv-deco"><input type="checkbox" id="set-winter" checked> 겨울 꾸밈 <small class="muted">(눈 내리는 시작 화면 · 체스 말 목도리, 3월 1일까지)</small></label>
+        <div class="ot-again" id="ot-again" hidden><span>방학 준비 <small class="muted">(방학 날짜 · 목표 등급 · 시즌 순위 · 꾸밈)</small></span><button class="btn sm" type="button" data-ot="again">방학 준비 다시 하기</button></div>
         <form class="settings" id="settings-form">
           <label class="field">하루 목표(분)<input type="number" id="set-goal" min="10" step="1" inputmode="numeric"></label>
           <label class="field">집중 시간(분)<input type="number" id="set-focus" min="1" max="180" inputmode="numeric"></label>
@@ -731,6 +732,7 @@
         <p class="about-motto">한 칸씩 전진해서, 시험 날엔 퀸으로.</p>
         <div class="pawn-track about-track" id="about-track" aria-hidden="true"></div>
         <p class="muted small">만든 사람 <b class="maker">남민재</b> · <span id="app-version"></span></p>
+        <p class="ver-story about-story" hidden><button class="btn sm" type="button" data-story="winter-new"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>소개 영상 보기</button><span class="muted small">처음 오신 분께 · 33초</span></p>
       </div>
 
       <div class="panel about-story">
@@ -779,6 +781,7 @@
             <li><b>주간 도전 과제</b>: 월요일마다 모두에게 같은 과제 3개가 열려요. 하나 끝낼 때마다 눈송이 도장이 하나씩 쌓여요.</li>
             <li><b>전체 순위</b>: 로그인한 뒤 겨울 시즌 화면의 <b>전체 순위</b>에서 별명을 넣고 <b>순위에 참여하기</b>를 눌러요. 순위에는 타이머·스톱워치·잠금 타이머로 잰 시간만 들어가요. 별명 바꾸기와 순위에서 빠지기도 여기서 해요. 다른 사람에게는 별명·시간·등급만 보여요.</li>
             <li><b>겨울 꾸밈</b>: 눈 내리는 시작 화면과 체스 말 목도리예요. 계정·설정의 <b>겨울 꾸밈</b> 스위치로 끄고 켜요. 3월 2일부터는 저절로 사라져요.</li>
+            <li><b>방학 준비(처음 안내)</b>: 위 설정을 카드 4장으로 한 번에 해요. ① 방학 날짜 ② 목표 등급(나이트·비숍·룩·퀸 = 방학 하루 2·4·6·8시간) ③ 겨울 시즌 규칙과 전체 순위 참여 ④ 겨울 꾸밈. 업데이트 이야기 ‘눈 속에 묻힌 방학’ 끝의 <b>방학 준비 시작</b>, 홈 맨 위의 <b>방학 준비하기</b> 띠, 계정·설정의 <b>방학 준비 다시 하기</b>로 열어요. 중간에 닫으면 띠가 <b>방학 준비 마저 하기</b>로 바뀌어 이어서 할 수 있어요. 마지막 카드의 <b>준비 끝</b>을 누르면 홈의 겨울방학 칸과 겨울 시즌 칸을 차례로 짚어 줘요.</li>
           </ul>
         </details>
         <details>
@@ -929,6 +932,7 @@
         <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날). 앞자리가 새로 바뀌면 큰 버전 탭도 저절로 하나 생긴다 -->
         <div id="about-news">
           <section class="ver" data-ver="5.0" data-date="2026년 12월 19일">
+            <p class="ver-story" hidden><button class="btn sm" type="button" data-story="winter-2"><svg class="ic" aria-hidden="true"><use href="#i-play"/></svg>업데이트 이야기 보기</button><span class="muted small">눈 속에 묻힌 방학 · 34초</span></p>
             <ul class="news">
               <li><b>겨울방학 모드</b>: 방학 날짜를 넣으면 홈에 겨울방학 칸이 생겨요. 방학까지·개학까지 D-day, 방학 하루 목표와 등교일 목표, 아침 도장(정한 시각 전에 공부를 시작한 날)을 보여 줘요. 날짜는 각자 넣고, 추천 칸의 <b>이 날짜 쓰기</b>로 대일외고 겨울방학 날짜(1월 1일~3월 1일, 등교일 5일)를 한 번에 넣을 수도 있어요</li>
               <li><b>방학 하루 목표</b>: 방학인 날에는 ‘오늘 공부’ 목표가 방학 목표로, 등교일에는 그보다 낮은 등교일 목표로 바뀌어요</li>
@@ -938,6 +942,7 @@
               <li><b>주간 도전 과제</b>: 월요일마다 모두에게 같은 도전 과제 3개가 열리고, 하나 끝낼 때마다 눈송이 도장을 받아요</li>
               <li><b>전체 순위</b>: 로그인하고 별명을 정해 참여하면 모든 사용자와 시즌 공부 시간을 겨뤄요. 순위에는 타이머·스톱워치·잠금 타이머로 잰 시간만 들어가요(직접 기록은 등급에만). 다른 사람에게는 별명·시간·등급만 보여요</li>
               <li><b>겨울 꾸밈</b>: 시작 화면에 눈이 내리고 체스 말이 목도리를 둘러요. 계정·설정에서 끌 수 있고, 3월 2일부터는 저절로 사라져요</li>
+              <li><b>방학 준비</b>: 업데이트 이야기 ‘눈 속에 묻힌 방학’ 끝의 <b>방학 준비 시작</b>을 누르면 카드 4장으로 방학 날짜, 목표 등급(방학 하루 목표), 전체 순위 참여, 겨울 꾸밈을 한 번에 정해요. 끝나면 홈의 겨울방학 칸과 겨울 시즌 칸을 짚어 줘요. 처음 설치한 사람에게는 앱 기본 소개와 겨울 시즌을 함께 담은 영상이 먼저 나와요</li>
             </ul>
           </section>
           <section class="ver" data-ver="4.9" data-date="2026년 12월 9일">
@@ -1641,5 +1646,6 @@
   <script src="js/groupchat.js"></script>
   <script src="js/chatattach.js"></script>
   <script src="js/season.js"></script>
+  <script src="js/ot.js"></script>
 </body>
 </html>

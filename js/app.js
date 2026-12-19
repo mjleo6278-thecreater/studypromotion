@@ -185,6 +185,7 @@
   function closeTopOverlay() {
     if (window.Story && window.Story.back()) return true; // 업데이트 이야기(화면 전체, js/story.js)
     if (window.Promo && window.Promo.back()) return true; // 시험범위 프로모션 장면 (js/promo.js)
+    if (window.OT && window.OT.back()) return true; // 방학 준비 카드·홈 짚어 주기 (js/ot.js)
     const askDlg = $('#ask');
     if (!askDlg.hidden) { if (!askDlg.dataset.mustChoose) $('#ask-cancel').click(); return true; }
     if (window.Bounce && window.Bounce.back()) return true; // 이스터에그 게임 (사진 자르기 → 게임 순서로 닫힘)
@@ -464,6 +465,7 @@
     if (window.Planner) window.Planner.renderHome(); // '오늘 할 일' 칸과 요약 카드: 스터디 플래너의 오늘 칸 (js/planner.js)
     if (window.Group) window.Group.renderHome(); // '우리 그룹' 칸 (js/group.js)
     if (window.Season) window.Season.renderHome(); // '겨울방학'·'겨울 시즌' 칸 (js/season.js)
+    if (window.OT) window.OT.renderHome(); // '방학 준비하기' 띠 (js/ot.js)
   }
 
   // 시험마다 오늘 아침 남은 양을 기록해 둔다 (그래야 오늘 한 양·오늘 남은 양이 맞다)
