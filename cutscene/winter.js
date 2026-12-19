@@ -345,7 +345,7 @@
   function camBoard(t, aspect, pose) {
     const follow = [pose.pos[0] + 5, 13, -3];
     const ahead = [pose.pos[0] + 10, 11, -2]; // 앞으로 갈 칸이 보이게
-    if (t < SHOT.N2) return S(aspect, ahead, 25, 19, 0.42, 0.34, { shiftY: aspect < 1 ? -0.13 : -0.08 });
+    if (t < SHOT.N2) return S(aspect, ahead, 22, 17, 0.42, 0.34, { shiftY: aspect < 1 ? -0.03 : -0.06 }); // 폰과 판이 화면 가운데쯤 (아래쪽이 책상만으로 비지 않게)
     if (t < SHOT.N3) {
       const k = inOut(seg(t, SHOT.N2, SHOT.N2 + 0.8)) * (1 - inOut(seg(t, SHOT.N3 - 0.5, SHOT.N3)));
       return S(aspect, lerp3(follow, [pose.pos[0] + 1, 14, 0], k), lerp(22, 15, k), lerp(20, 15, k), lerp(0.58, 0.45, k), lerp(0.3, 0.22, k), { shiftY: aspect < 1 ? -0.24 : -0.1 });
@@ -424,7 +424,9 @@
     const k = inOut(clamp((u - fe) / 1.7));
     const drift = clamp((u - fe - 1.7) / 6);
     const wide = [sqX(4) + drift * 6, 6, -laneZ(0) - TR.LANE * 1.5];
-    return S(aspect, lerp3(follow, wide, k), lerp(22, 35, k), lerp(20, 27, k), lerp(0.58, 1.42 - drift * 0.05, k), lerp(0.3, 0.4, k), { fov: lerp(0.55, 0.7, k), shiftY: aspect < 1 ? lerp(-0.12, -0.24, k) : -0.12 });
+    // 가로 화면은 높이로 거리가 정해져 너무 가까워진다(맨 앞 폰이 화면을 가림) → F에서는 높이를 넉넉히
+    const land = aspect >= 1 ? lerp(1, 1.45, k) : 1;
+    return S(aspect, lerp3(follow, wide, k), lerp(22, 35, k), lerp(20, 27, k) * land, lerp(0.58, 1.42 - drift * 0.05, k), lerp(0.3, 0.4, k), { fov: lerp(0.55, 0.7, k), shiftY: aspect < 1 ? lerp(-0.12, -0.24, k) : -0.12 });
   }
 
   // ---------- 입자 ----------
@@ -804,18 +806,19 @@
       }
       if (t > 20.2 && t < SHOT.E) {
         const k = t - 20.2, pop = back(clamp(k / 0.25));
-        const bw = Math.round(112 * pop), bh = Math.round(36 * pop);
+        const bw = Math.round(132 * pop), bh = Math.round(42 * pop);
         if (bw > 8) {
           const cx = Math.max(bw / 2 + 6, Math.min(W - bw / 2 - 6, head[0] + 10)), cy = Math.max(bh / 2 + 34, head[1] - bh / 2 - 22);
           px.round(head[0] - 4, head[1] - 9, 6, 6, INK, 2); px.round(head[0] - 3, head[1] - 8, 4, 4, '#ffffff', 1);
           px.round(head[0] + 1, head[1] - 18, 8, 8, INK, 2); px.round(head[0] + 2, head[1] - 17, 6, 6, '#ffffff', 2);
           px.panel(Math.round(cx - bw / 2), Math.round(cy - bh / 2), bw, bh, { fill: '#ffffff', border: INK, shadow: 'rgba(0,0,0,.35)', r: 3 });
           if (pop > 0.9) {
-            const sq = 12, x0 = Math.round(cx - 4 * sq), y0 = Math.round(cy - sq / 2 + 3);
+            const sq = 15, x0 = Math.round(cx - 4 * sq), y0 = Math.round(cy - sq / 2 + 1);
             for (let i = 0; i < 8; i++) px.rect(x0 + i * sq, y0, sq, sq, i % 2 ? '#7d8b8a' : '#efeae0');
             const step = Math.min(7, Math.floor(k / 0.16));
-            px.icon('queen', x0 + 7 * sq + 3, y0 + 2, step >= 7 ? GOLD : '#c9c4b8');
-            px.icon('pawn', x0 + step * sq + 3, y0 + 2 - (Math.floor(k / 0.08) % 2), TEAL_TEXT);
+            const [qw, qh] = px.iconSize('queen'), [pw, ph] = px.iconSize('pawn');
+            px.icon('queen', x0 + 7 * sq + Math.round((sq - qw) / 2), y0 + Math.round((sq - qh) / 2), step >= 7 ? GOLD : '#c9c4b8');
+            px.icon('pawn', x0 + step * sq + Math.round((sq - pw) / 2), y0 + Math.round((sq - ph) / 2) - (Math.floor(k / 0.08) % 2), TEAL_TEXT);
           }
         }
       }

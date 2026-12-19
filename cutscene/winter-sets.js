@@ -181,7 +181,13 @@
   function blanket() {
     const v = new Vox({ jitter: 0.04 });
     for (let x = -9; x <= 9; x++) for (let z = -7; z <= 7; z++) {
-      const h = Math.round(15 * Math.pow(Math.max(0, Math.cos((x / 10) * 1.35)), 0.45) * Math.pow(Math.max(0, Math.cos((z / 8.5) * 1.3)), 0.25));
+      // 누운 몸 위에 덮은 이불: 윗면은 평평하고(몸 자리만 한 칸 볼록 + 주름 두 줄), 가장자리는 두 단으로 둥글게 침대로 흘러내린다
+      // (예전 모양은 꼭대기로 갈수록 좁아져서 계단 피라미드처럼 보였다)
+      const ax = Math.abs(x), az = Math.abs(z);
+      const rim = Math.max(ax >= 9 ? 2 : ax >= 8 ? 1 : 0, az >= 7 ? 2 : az >= 6 ? 1 : 0);
+      let h = [12, 10, 6][rim];
+      if (!rim && ax <= 4) h += 1; // 몸 자리
+      if (!rim && (z === 2 || z === -3) && ax >= 2) h -= 1; // 주름
       for (let y = 0; y <= Math.max(1, h); y++) v.set(x, y, z, Math.floor((z + 7) / 3) % 2 ? W.blanketAlt : W.blanket);
     }
     return v;
