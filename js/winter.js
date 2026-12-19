@@ -29,6 +29,31 @@
     { id: 'rook', name: '룩', h: 6 },
     { id: 'queen', name: '퀸', h: 8 },
   ];
+  // 등급 말 그림 (20×20, 칸마다 따로 칠한다. 구멍은 evenodd). 폰·퀸은 js/app.js PAWN_SVG·QUEEN_SVG와 같은 모양
+  //  scarf: 겨울 꾸밈 목도리 (html.winter일 때만 보인다)
+  const BASE = 'M4.2 16.6a1 1 0 0 1 1-1h9.6a1 1 0 0 1 1 1v.8a1 1 0 0 1-1 1H5.2a1 1 0 0 1-1-1z';
+  const PIECES = {
+    pawn: {
+      parts: ['M7 5.2a3 3 0 1 0 6 0a3 3 0 1 0-6 0z', 'M7.6 8.6h4.8l-.6 1.3c1.4 1.6 2.4 3.6 2.6 6H5.6c.2-2.4 1.2-4.4 2.6-6z', BASE],
+      scarf: 'M6.7 8.1h6.6a.7.7 0 0 1 .7.7v.9a.7.7 0 0 1-.7.7H6.7a.7.7 0 0 1-.7-.7v-.9a.7.7 0 0 1 .7-.7zM11.3 10.2l2.1 3.3-1.4.6-1.7-3.7z',
+    },
+    knight: {
+      parts: ['M6.4 15c-.2-2.6.7-4.4 2.6-5.7-1.2.1-2.3.6-3.3 1.4-.9.7-2.1.2-2.1-.9 0-.4.2-.8.5-1.1l3.1-3.4c.5-1.5 1.5-2.6 2.8-3.1l.4-1.5 1.2 1.2c3 .7 4.6 3.4 4.6 7.6V15zM7.9 5.9a.7.7 0 1 0 1.4 0a.7.7 0 1 0-1.4 0z', BASE],
+      scarf: 'M8.3 9.5l7.9-.8.2 2-7.8.9zM14.3 10.9l1.6 3.4-1.4.5-1.4-3.6z',
+    },
+    bishop: {
+      parts: ['M8.7 2.5a1.3 1.3 0 1 0 2.6 0a1.3 1.3 0 1 0-2.6 0z', 'M10 4.2c2.5 1.5 3.9 3.7 3.9 5.9 0 1.5-.8 2.6-1.9 3.1l.9 1.8H7.1l.9-1.8c-1.1-.5-1.9-1.6-1.9-3.1 0-2.2 1.4-4.4 3.9-5.9zM11.3 6.9l.8.7-2.5 2.8-.8-.7z', BASE],
+      scarf: 'M7.2 12.1h5.6a.7.7 0 0 1 .7.7v.8a.7.7 0 0 1-.7.7H7.2a.7.7 0 0 1-.7-.7v-.8a.7.7 0 0 1 .7-.7zM11.2 14l1.9 1.9-1.1.9-1.6-2z',
+    },
+    rook: {
+      parts: ['M5.2 2.8h2.2v1.9h1.5V2.8h2.2v1.9h1.5V2.8h2.2v4.1l-1.5 1.3.5 5.4 1 1.4H5.2l1-1.4.5-5.4-1.5-1.3z', BASE],
+      scarf: 'M6.1 7.5h7.8a.6.6 0 0 1 .6.6v1a.6.6 0 0 1-.6.6H6.1a.6.6 0 0 1-.6-.6v-1a.6.6 0 0 1 .6-.6zM11.6 9.6l1.8 3.4-1.4.6-1.6-3.6z',
+    },
+    queen: {
+      parts: ['M3.4 14.8 2.6 6.4l4.2 4L10 3.6l3.2 6.8 4.2-4-.8 8.4z', 'M1.2 5.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z', 'M8.6 2.8a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z', 'M16 5.6a1.4 1.4 0 1 0 2.8 0a1.4 1.4 0 1 0-2.8 0z', 'M4.2 15.4h11.6a1 1 0 0 1 1 1v1a1 1 0 0 1-1 1H4.2a1 1 0 0 1-1-1v-1a1 1 0 0 1 1-1z'],
+      scarf: '',
+    },
+  };
   const SHARE = 0.9;
   const DAY_MAX = 24 * 60;
   const MORNING = 9 * 60; // 아침 도장 기본 시각 (9시 전에 시작)
@@ -105,14 +130,14 @@
   }
   const inVac = (vac, k) => !!vac && k >= vac.start && k <= vac.end;
   const isSchoolDay = (vac, k) => inVac(vac, k) && vac.school.includes(k);
-  // 방학 하루 목표 (정하지 않았으면 평소 하루 목표). 등교일은 따로 정한 값(없으면 방학 목표의 절반)
+  // 방학 하루 목표 (정하지 않았으면 평소 하루 목표). 등교일은 따로 정한 값(없으면 방학 목표의 3분의 2, 2026-12-19 사용자 결정)
   function vacGoal(settings, vac) {
     const base = +((settings || {}).dailyGoalMin) || 120;
     return vac && vac.goal ? vac.goal : base;
   }
   function schoolGoal(settings, vac) {
     if (vac && vac.schoolGoal !== null && vac.schoolGoal !== undefined) return vac.schoolGoal;
-    return Math.round(vacGoal(settings, vac) / 2 / 10) * 10;
+    return Math.round((vacGoal(settings, vac) * 2) / 3 / 10) * 10;
   }
   // 그날의 하루 목표 (분): 방학이면 방학 목표, 등교일이면 등교일 목표, 아니면 평소 하루 목표
   function goalFor(settings, key) {
@@ -265,7 +290,7 @@
   }
 
   const api = {
-    SEASON, SCHOOL, TIERS, SHARE, CHALLENGES, MORNING,
+    SEASON, SCHOOL, TIERS, PIECES, SHARE, CHALLENGES, MORNING,
     isKey, addDay, daysBetween, weekday, mondayOf, dayList, md, mdShort,
     measured, minutesByDay, firstStart, morningOk,
     vacOf, inVac, isSchoolDay, vacGoal, schoolGoal, goalFor, vacPhase, vacExam, review,

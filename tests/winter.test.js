@@ -34,11 +34,11 @@ test('추천 방학(대일외고): 1/1~3/1, 등교일 5일', () => {
   assert.strictEqual(v.school.length, 5);
 });
 
-test('그날의 하루 목표: 방학 → 방학 목표, 등교일 → 등교일 목표(없으면 절반), 그 밖 → 평소 목표', () => {
+test('그날의 하루 목표: 방학 → 방학 목표, 등교일 → 등교일 목표(없으면 방학 목표의 3분의 2), 그 밖 → 평소 목표', () => {
   const set = { dailyGoalMin: 120, vac: { start: '2027-01-01', end: '2027-03-01', school: ['2027-01-18'], goal: 480 } };
   assert.strictEqual(W.goalFor(set, '2026-12-31'), 120);
   assert.strictEqual(W.goalFor(set, '2027-01-05'), 480);
-  assert.strictEqual(W.goalFor(set, '2027-01-18'), 240);
+  assert.strictEqual(W.goalFor(set, '2027-01-18'), 320); // 480의 3분의 2
   assert.strictEqual(W.goalFor(set, '2027-03-02'), 120);
   set.vac.schoolGoal = 90;
   assert.strictEqual(W.goalFor(set, '2027-01-18'), 90);
@@ -124,18 +124,18 @@ test('방학 돌아보기: 합계·공부한 날·목표 채운 날·아침 도�
   const sessions = [
     rec('2027-01-01', 130, { endedAt: at('2027-01-01', 10, 30) }), // 8:20 시작 → 아침 도장
     rec('2027-01-02', 60, { subjectId: 's2' }),
-    rec('2027-01-03', 60, { subjectId: 's2' }), // 등교일 목표 60분 → 채움
+    rec('2027-01-03', 80, { subjectId: 's2' }), // 등교일 목표 80분(120의 3분의 2) → 채움
     rec('2027-01-05', 30, { manual: true }),
   ];
   const r = W.review({ sessions }, settings, '2027-01-01', '2027-01-05');
-  assert.strictEqual(r.total, 280);
+  assert.strictEqual(r.total, 300);
   assert.strictEqual(r.days, 4);
   assert.strictEqual(r.goalDays, 2);
   assert.strictEqual(r.morningDays, 1);
   assert.strictEqual(r.streak, 3);
   assert.deepStrictEqual(r.best, { key: '2027-01-01', min: 130 });
   assert.deepStrictEqual(r.subjects.map((x) => x.id), ['s1', 's2']);
-  assert.strictEqual(r.avg, 56);
+  assert.strictEqual(r.avg, 60);
 });
 
 test('방학 목표 시험: vac 표시가 있는 가장 최근 시험', () => {

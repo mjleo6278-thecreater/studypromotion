@@ -21,7 +21,7 @@ const shot = async (page, name) => { if (shotDir) await page.screenshot({ path: 
 
   // 시험 만들기 → 붙여넣기 창이 열린다
   await page.fill('#ex-name', '2학기 기말고사');
-  await page.fill('#ex-date', '2026-12-10');
+  await page.fill('#ex-date', new Date(Date.now() + 21 * 864e5).toISOString().slice(0, 10)); // 3주 뒤 (예전엔 2026-12-10으로 박혀 있어 그날이 지나면 'D-'가 안 나옴)
   await page.click('#exam-form button[type=submit]');
   assert((await page.evaluate(() => Board.mode)) === 'list', '시험을 만들면 목록 보기(과목 고르기)');
   assert(await page.isVisible('#subj-picker'), '과목 고르기 칸');

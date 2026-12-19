@@ -309,7 +309,7 @@ const SW = 'studypromotion.stopwatch';
   assert(/버전 4\.9/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '4.9' && /버전 4\.9 · 2026년 12월 9일 업데이트/.test(sh[0].when) && /시험범위 프로모션/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.9 소식: 시험범위 프로모션 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '5.0' && /버전 5\.0 · 2026년 12월 19일 업데이트/.test(sh[0].when) && /겨울 시즌/.test(await page.textContent('#about-news .ver:not([hidden])')), '5.0 소식: 겨울방학 모드·겨울 시즌 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-tab="4.8"]');
   sh = await shown();
   assert(sh.length === 1 && sh[0].v === '4.8' && /버전 4\.8 · 2026년 12월 4일 업데이트/.test(sh[0].when) && /여러 날에 나눠 보는 시험/.test(await page.textContent('#about-news .ver:not([hidden])')) && /다음 일차/.test(await page.textContent('#about-news .ver:not([hidden])')), '4.8 소식: 여러 날 시험 ' + sh[0].when);
@@ -464,7 +464,7 @@ const SW = 'studypromotion.stopwatch';
   await page.tap('#toast .toast-act');
   await page.waitForTimeout(300);
   sh = await shown();
-  assert(await page.evaluate(() => App.view) === 'about' && sh.length === 1 && sh[0].v === '4.9' && await page.evaluate(() => { const r = document.querySelector('#news-panel').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), '누르면 앱 소개의 업데이트 소식(이번 버전)으로 감');
+  assert(await page.evaluate(() => App.view) === 'about' && sh.length === 1 && sh[0].v === '5.0' && await page.evaluate(() => { const r = document.querySelector('#news-panel').getBoundingClientRect(); return r.top < innerHeight && r.bottom > 0; }), '누르면 앱 소개의 업데이트 소식(이번 버전)으로 감');
   await page.context().close();
 
   /* ===== 8) PC 화면, 어두운 화면 ===== */
