@@ -102,7 +102,7 @@ const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026
   assert(vac.start === '2027-01-01' && vac.end === '2027-03-01' && vac.school.join() === '2027-01-18,2027-01-19,2027-02-16,2027-02-17' && vac.goal === 360 && vac.morning === 540 && !('schoolGoal' in vac), '저장: 방학 날짜·등교일·방학 하루 목표 6시간 ' + JSON.stringify(vac));
   const vh = await text(page, '#h-vac');
   assert(/개학 D-41/.test(vh) && /방학 20일째 \/ 60일/.test(vh) && /오늘 목표 6시간/.test(vh) && /다음 등교일 2월 16일\(화\)/.test(vh), '홈: 개학 D-41, 방학 20일째, 오늘 목표, 다음 등교일 ' + vh);
-  assert(/방학 목표 6시간 중/.test(await text(page, '#h-goal')), "'오늘 공부' 카드도 방학 목표로");
+  assert(/오늘 목표 6시간 중/.test(await text(page, '#h-goal')), "'오늘 공부' 카드도 방학 하루 목표로 ('오늘 목표')");
   assert(/아침 도장 1/.test(vh) && await page.$$eval('#h-vac .wv-m.on', (l) => l.length) === 1, '아침 도장: 이번 주(1/18~) 9시 전에 시작한 날 하루');
 
   /* ===== 2) 방학 목표 ===== */

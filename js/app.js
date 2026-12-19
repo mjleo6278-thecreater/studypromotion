@@ -432,7 +432,7 @@
   function goalOf(settings, key) { return window.Winter ? window.Winter.goalFor(settings, key) : +settings.dailyGoalMin || 0; }
   function goalName(settings, key) {
     const W = window.Winter, vac = W ? W.vacOf(settings) : null;
-    return W && W.isSchoolDay(vac, key) ? '등교일 목표' : W && W.inVac(vac, key) ? '방학 목표' : '목표';
+    return W && W.isSchoolDay(vac, key) ? '등교일 목표' : W && W.inVac(vac, key) ? '오늘 목표' : '목표'; // 방학 중엔 '오늘 목표'('겨울방학 목표' 목록과 헷갈리지 않게, 5.0 화면 비평)
   }
   // 홈 ‘오늘 공부’: 기록된 시간 + 지금 재고 있는 스톱워치 시간 (스톱워치가 1분마다 다시 부른다)
   function renderHomeToday() {
