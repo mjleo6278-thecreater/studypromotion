@@ -3783,6 +3783,7 @@ body.promo-open .toast.show { transform: translateX(-50%) translateY(0); }
 .wv-home .panel-head h2, .ss-home .panel-head h2 { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .wv-home .panel-head h2 .ic, .ss-home .panel-head h2 .ic { width: 18px; height: 18px; color: var(--accent-text, var(--accent)); }
 .ss-home .panel-head h2 { margin-right: auto; }
+.ss-home .panel-head h2 .tier-pc.ic { fill: var(--accent-text, var(--accent)); stroke: none; }
 .wv-lead { margin: 0 0 10px; font-size: 14px; line-height: 1.55; }
 .wv-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; }
 .wv-actions .btn { margin: 0; }

@@ -247,8 +247,8 @@ const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026
   };
   const t1 = Date.parse('2027-01-19T12:00:00+09:00');
   await storage(SS.SEASON_STORE).put('list', [
-    { id: 'aaaaaaaaaaaaaaaa', n: '새벽반장', m: 9000, k: 2, t: t1 },
-    { id: 'bbbbbbbbbbbbbbbb', n: '<b>민지</b>', m: 4000, k: 1, t: t1 + 1000 },
+    { id: 'aaaaaaaaaaaaaaaa', n: '새벽반장', m: 9000, k: 1, t: t1 }, // 150시간 → 나이트(115시간~)
+    { id: 'bbbbbbbbbbbbbbbb', n: '<b>민지</b>', m: 4000, k: 0, t: t1 + 1000 }, // 별명 규칙을 건너뛴 값도 글자로만 보이는지
     { id: 'cccccccccccccccc', n: 'Kai', m: 600, k: 0, t: t1 + 2000 },
   ]);
   const seasonList = () => stores.get(SS.SEASON_STORE).get('list');
