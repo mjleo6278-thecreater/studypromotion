@@ -91,6 +91,8 @@ const SEASON_OFF = '2027-03-05T20:00:00+09:00'; // 시즌 끝
     assert(await page.$eval('#ot-start', (i) => i.value) === '2027-01-01' && await page.$eval('#ot-end', (i) => i.value) === '2027-03-01', "추천 '이 날짜 쓰기' → 대일외고 방학 날짜");
     const span = await text(page, '#ot-span');
     assert(/방학 60일/.test(span) && /개학 3월 2일\(화\)/.test(span) && /등교일 5일/.test(span), '방학 60일 · 개학 3월 2일(화) · 등교일 5일 ' + span);
+    const lab = await page.evaluate(() => ['#ot-start', '#ot-end'].map((s) => document.querySelector(s).closest('label').querySelector('.sel-label').textContent));
+    assert(lab[0] === '1월 1일(금)' && lab[1] === '3월 1일(월)', "날짜 칸도 추천 상자·홈과 같은 '1월 1일(금)' 꼴 " + lab.join(' / '));
     await shot(page, '3-card1-sug');
     await tap(page, '[data-ot="next"]');
     let v = await vac(page);
@@ -177,7 +179,12 @@ const SEASON_OFF = '2027-03-05T20:00:00+09:00'; // 시즌 끝
     const { ctx, page } = await open();
     await page.waitForSelector('#ot-strip:not([hidden])');
     assert(/방학 준비하기/.test(await text(page, '#ot-strip')) && await page.evaluate(() => { const s = document.getElementById('ot-strip'); return s.previousElementSibling.classList.contains('tagline'); }), "홈 맨 위(인사말 아래)에 '방학 준비하기' 띠");
-    assert(/전체 순위/.test(await text(page, '#ot-strip')) && !/시즌 순위/.test(await text(page, '#ot-strip')), "띠 작은 글도 다른 곳처럼 '전체 순위'");
+    const sm = await page.evaluate(() => {
+      const s = document.getElementById('ot-strip').getBoundingClientRect(), g = document.querySelector('.ot-strip-go').getBoundingClientRect(), x = document.querySelector('.ot-strip-x').getBoundingClientRect(), small = document.querySelector('.ot-strip-go small');
+      return { text: small.textContent, oneLine: small.getBoundingClientRect().height < 22, full: g.width >= s.width - 4 && g.height >= s.height - 4, x: [Math.round(x.width), Math.round(x.height), Math.round(s.right - x.right), Math.round(x.top - s.top)] };
+    });
+    assert(sm.text === '4단계 · 1분이면 끝' && sm.oneLine, "띠 작은 글 한 줄: '4단계 · 1분이면 끝' " + JSON.stringify(sm));
+    assert(sm.full && sm.x[0] >= 44 && sm.x[1] >= 44 && sm.x[2] <= 2 && sm.x[3] <= 2, '띠 전체가 여는 단추, ✕는 오른쪽 위 모서리에 44px ' + JSON.stringify(sm));
     assert(await page.$eval('#h-vac-panel', (p) => p.hidden), '띠가 보이는 동안 겨울방학 안내 칸(날짜 넣기)은 숨김 — 안내는 한 번에 하나');
     await shot(page, '9-strip');
     await tap(page, '[data-ot="open"]');

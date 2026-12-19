@@ -75,8 +75,8 @@
         <span class="ot-sug-go">${used ? check + '넣었어요' : '이 날짜 쓰기'}</span>
       </button>
       <div class="ot-dates">
-        <label class="wv-f"><span class="wv-lab">방학 첫날</span><input type="date" id="ot-start" value="${esc(d.start || '')}"></label>
-        <label class="wv-f"><span class="wv-lab">방학 마지막 날</span><input type="date" id="ot-end" value="${esc(d.end || '')}"></label>
+        <label class="wv-f"><span class="wv-lab">방학 첫날</span><input type="date" id="ot-start" data-short value="${esc(d.start || '')}"></label>
+        <label class="wv-f"><span class="wv-lab">방학 마지막 날</span><input type="date" id="ot-end" data-short value="${esc(d.end || '')}"></label>
       </div>
       <p class="ot-span" id="ot-span" aria-live="polite"></p>
       <p class="ot-err" id="ot-err" role="alert" hidden></p>`;
@@ -410,8 +410,9 @@
       }
       strip.hidden = false;
       const mid = m.step > 0;
+      // 띠 전체가 여는 단추, ✕는 오른쪽 위 모서리에 따로 (5.0 화면 비평 2번: '›'와 ✕가 붙어 있어 열려다 닫기 쉬웠음)
       strip.innerHTML = `<button class="ot-strip-go" type="button" data-ot="open">${snow()}<span><b>${mid ? `방학 준비 마저 하기 (${m.step}/${N})` : '방학 준비하기'}</b>` +
-        `<small>${mid ? `${CARDS[m.step].name}부터 이어서` : '방학 날짜 · 목표 등급 · 전체 순위 · 꾸밈, 1분이면 돼요'}</small></span><i aria-hidden="true">›</i></button>` +
+        `<small>${mid ? `${CARDS[m.step].name}부터 이어서` : `${N}단계 · 1분이면 끝`}</small></span></button>` +
         '<button class="icon-btn ot-strip-x" type="button" data-ot="hide" aria-label="방학 준비 띠 숨기기" title="숨기기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>';
     }
     const again = $doc('#ot-again');

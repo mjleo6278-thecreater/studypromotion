@@ -299,6 +299,12 @@
   const PROMO = NEW_HOPS[6] + HOP_D + 0.08;                    // 끝 칸 → 프로모션!
   const TIMER = { t0: 8.9, t1: 12.4 };                         // 타이머 0:00 → 2:00:00
   const SNOW_BR = { t0: 17.0, cover: 18.6 };                    // 다리: 판 위에 눈이 내려 덮임
+  // 새로 설치한 분 편 판 장면에서 카메라가 폰에 다가간 정도 (0 = 멀리, 1 = 가장 가까이). camBoard와 같은 때
+  function nearOf(t) {
+    if (t >= SHOT.N2 && t < SHOT.N3) return inOut(seg(t, SHOT.N2, SHOT.N2 + 0.8)) * (1 - inOut(seg(t, SHOT.N3 - 0.5, SHOT.N3)));
+    if (t >= SHOT.BR) return inOut(seg(t, SHOT.BR, SHOT.BR + 1.2));
+    return 0;
+  }
   function poseBoard(t) {
     const st = trackState(t, NEW_HOPS, 0);
     const p = { pos: [st.x, 2 + st.y, 0], rotY: ROT_TRACK, lean: [0, 0], squash: 1, head: [0, 0, 0], bob: 0, eyes: 'normal', mouth: 'smile', handL: REST_L.slice(), handR: REST_R.slice() };
@@ -639,7 +645,8 @@
       const bg = lerp3([0.1, 0.11, 0.15], [0.42, 0.5, 0.64], cold);
       return {
         cam, items, dyn, glass, planes: [], dynShadow: false, bg,
-        light: { dir: [-0.4, 1, 0.6], center: [pose.pos[0], 8, 0], radius: 55, shadow: !global.NO_SHADOW },
+        // 가까이 찍을 때(N2 타이머, 다리)는 그림자 판을 좁혀 촘촘하게: 넓은 판 그대로면 받침에 점무늬가 생겨 비쳐 보였음 (5.0 화면 비평 2번)
+        light: { dir: [-0.4, 1, 0.6], center: [pose.pos[0], 8, 0], radius: lerp(55, 24, nearOf(t)), shadow: !global.NO_SHADOW },
         lightCol: lerp3([0.95, 0.84, 0.68], [0.88, 0.9, 0.97], cold), sky: lerp3([0.5, 0.52, 0.62], [0.62, 0.7, 0.86], cold), ground: [0.36, 0.31, 0.28],
         fogCol: bg, fog: [d + 40, d + 160],
       };
