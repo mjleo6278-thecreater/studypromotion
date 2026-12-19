@@ -93,6 +93,7 @@
     const scDays = W.daysBetween(sc.start, sc.end) + 1;
     const goalCur = cur && cur.goal ? cur.goal : 0;
     const sgoalCur = cur && cur.schoolGoal !== null ? cur.schoolGoal : -1;
+    const two3 = (g) => `방학 하루 목표의 3분의 2 (${fmt(Math.round(((+g || base) * 2) / 3 / 10) * 10)})`; // 등교일 기본 = 방학 하루 목표의 3분의 2 (Winter.schoolGoal과 같은 계산)
     openDlg({
       title: '겨울방학 날짜', ok: '저장',
       body: `<div class="wv-sug">
@@ -110,10 +111,8 @@
         <div class="wv-f"><span class="wv-lab">방학 중 등교일 <small>이날은 하루 목표를 낮춰요</small></span>
           <div class="wv-chips" id="wv-chips"></div>
           <input type="date" id="wv-add" placeholder="＋ 등교일 더하기" aria-label="등교일 더하기"></div>
-        <div class="wv-2">
-          <label class="wv-f"><span class="wv-lab">방학 하루 목표</span><select id="wv-goal">${opts([0].concat(GOALS), goalCur, (v) => (v ? fmt(v) : `평소대로 (${fmt(base)})`))}</select></label>
-          <label class="wv-f"><span class="wv-lab">등교일 하루 목표</span><select id="wv-sgoal">${opts([-1].concat(SGOALS), sgoalCur, (v) => (v < 0 ? '방학 목표의 3분의 2' : v ? fmt(v) : '목표 없음'))}</select></label>
-        </div>
+        <label class="wv-f"><span class="wv-lab">방학 하루 목표</span><select id="wv-goal">${opts([0].concat(GOALS), goalCur, (v) => (v ? fmt(v) : `평소대로 (${fmt(base)})`))}</select></label>
+          <label class="wv-f"><span class="wv-lab">등교일 하루 목표</span><select id="wv-sgoal">${opts([-1].concat(SGOALS), sgoalCur, (v) => (v < 0 ? two3(goalCur) : v ? fmt(v) : '목표 없음'))}</select></label>
         <label class="wv-f"><span class="wv-lab">아침 도장 <small>이 시각 전에 공부를 시작한 날 (새벽 5시부터)</small></span><select id="wv-morning">${opts(MORNINGS, cur ? cur.morning : W.MORNING, (v) => `아침 ${v / 60}시 전`)}</select></label>
         ${cur ? '<button class="btn link danger wv-off" type="button" id="wv-off">겨울방학 모드 끄기</button>' : ''}`,
       focus: cur ? null : '#wv-use',
@@ -128,6 +127,7 @@
             return `<button type="button" class="wv-chip${out ? ' out' : ''}" data-wv-rm="${k}" aria-label="${dayLabel(k)} 등교일 빼기">${dayLabel(k)}${out ? ' · 방학 밖' : ''}<i aria-hidden="true">✕</i></button>`;
           }).join('') : '<span class="muted small">없음</span>';
         };
+        $('#wv-goal').addEventListener('change', () => { const o = $('#wv-sgoal option[value="-1"]'); if (o) o.textContent = two3($('#wv-goal').value); });
         $('#wv-use').addEventListener('click', () => {
           $('#wv-start').value = sc.start;
           $('#wv-end').value = sc.end;
@@ -232,9 +232,11 @@
     const title = $('#h-vac-title');
     if (!vac) {
       // 아직 방학 날짜를 안 넣었으면, 겨울방학 철(추천 방학이 끝나기 전)에만 넣어 보라고
-      panel.hidden = t > W.SCHOOL.end;
+      // 홈 위 '방학 준비하기' 띠(js/ot.js)가 보이는 동안에는 같은 안내를 두 번 하지 않는다 (5.0 화면 비평: 안내는 한 번에 하나)
+      const ot = root.OT && root.OT.available && root.OT.available() && root.OT.state ? root.OT.state() : null;
+      panel.hidden = t > W.SCHOOL.end || !!(ot && !ot.done && !ot.off);
       if (panel.hidden) return;
-      title.textContent = '겨울방학 모드';
+      title.textContent = '겨울방학';
       el.innerHTML = `<p class="wv-lead">방학 날짜를 넣으면 개학 D-day, 방학 하루 목표, 아침 도장, 방학 결산 카드를 볼 수 있어요.</p>
         <div class="wv-actions"><button class="btn primary sm" type="button" data-wv="vac">방학 날짜 넣기</button><span class="muted small">추천: ${esc(W.SCHOOL.name)} ${W.md(W.SCHOOL.start)} ~ ${W.md(W.SCHOOL.end)}</span>
         <button class="btn link sm wv-skip" type="button" data-wv="skip">안 쓸래요</button></div>`;
@@ -253,7 +255,7 @@
     } else if (ph.phase === 'on') {
       const school = W.isSchoolDay(vac, t);
       const nextSchool = vac.school.find((k) => k > t);
-      const line = school ? `<b class="wv-tag">등교일</b> 오늘 목표 ${sgoal ? fmt(sgoal) : '없음'}<span class="muted"> · 방학 목표 ${fmt(goal)}</span>`
+      const line = school ? `<b class="wv-tag">등교일</b> 오늘 목표 ${sgoal ? fmt(sgoal) : '없음'}<span class="muted"> · 방학 하루 목표 ${fmt(goal)}</span>`
         : `오늘 목표 ${fmt(goal)}${nextSchool ? `<span class="muted"> · 다음 등교일 ${dayLabel(nextSchool)}</span>` : ''}`;
       html = `<div class="wv-big"><b>개학 D-${ph.dLeft}</b><span>방학 ${ph.day}일째 / ${vac.days}일 · 개학 ${dayLabel(vac.back)}</span></div>
         <div class="wv-prog" role="img" aria-label="방학 ${ph.pct}% 지남"><i style="width:${ph.pct}%"></i></div>
@@ -604,6 +606,7 @@
   function openReport() {
     const d = reportData();
     if (!d) return openVac();
+    document.querySelectorAll('.toast.show').forEach((x) => x.classList.remove('show')); // 남아 있던 알림이 아래 단추를 가리지 않게
     const sum = d.subjects.reduce((a, s) => a + s.minutes, 0) || 1;
     $('#wv-report-body').innerHTML = `<div class="wr-head">${snow('wr-snow')}<h2 id="wv-report-h">${esc(d.title)}</h2><p class="muted small">${esc(d.range)} · ${d.span}일${d.done ? '' : ` / ${d.days}일`}</p></div>
       <div class="wr-total"><small>방학 동안 공부</small><b>${fmt(d.total)}</b><span class="muted small">하루 평균 ${fmt(d.avg)}</span></div>
