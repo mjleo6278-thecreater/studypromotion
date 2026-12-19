@@ -12,7 +12,10 @@
   const doc = root.document;
   const App = root.App, W = root.Winter, Stats = root.Stats;
   if (!doc || !App || !W) return;
-  const { store, $, esc, toast } = App;
+  const { store, esc, toast } = App;
+  // 카드 안의 것은 지금 열린 창 안에서만 찾는다 (닫히며 사라지는 중인 창과 id가 겹치지 않게)
+  const $ = (sel) => (box ? box.querySelector(sel) : null);
+  const $doc = (sel) => doc.querySelector(sel);
   const Season = () => root.Season || null;
   const S = W.SEASON;
   const KEY = 'studypromotion.ot';
@@ -119,7 +122,16 @@
       </ul>
       <div class="ot-rank" id="ot-rank">${rankBox()}</div>`;
   }
+  // 참여 상자가 달라지는 것: 로그인했는지, 참여했는지, 참여자 수 (같으면 다시 그리지 않는다. 별명을 적는 중일 수 있어서)
+  const rankSig = () => { const sea = Season(); return [!!(root.Cloud && root.Cloud.user), !!(sea && sea.joined()), rankCount].join('|'); };
+  let rankDrawn = '';
+  function repaintRank() {
+    const r = $('#ot-rank');
+    if (!r || rankSig() === rankDrawn) return;
+    r.innerHTML = rankBox();
+  }
   function rankBox() {
+    rankDrawn = rankSig();
     const sea = Season();
     const user = root.Cloud && root.Cloud.user;
     const headOf = (title) => `<div class="ot-rank-h">${snow()}<b>${title}</b>${rankCount ? `<span class="ot-count">지금 ${rankCount}명이 겨루는 중</span>` : ''}</div>`;
@@ -171,7 +183,7 @@
     box.setAttribute('aria-label', `방학 준비 ${step + 1}/${N}: ${c.name}`);
     if (focusHead) { const h = $('#ot-h'); if (h) h.focus({ preventScroll: true }); }
     if (c.id === 'season' && !joined && rankCount === null && sea && root.Cloud && root.Cloud.user) {
-      sea.count().then((n) => { if (n && box && CARDS[step].id === 'season' && rankCount !== n) { rankCount = n; const r = $('#ot-rank'); if (r && !doc.activeElement.closest('#ot-rank')) r.innerHTML = rankBox(); } }).catch(() => {});
+      sea.count().then((n) => { if (n && box && CARDS[step].id === 'season' && rankCount !== n) { rankCount = n; repaintRank(); } }).catch(() => {});
     }
   }
 
@@ -212,6 +224,8 @@
     if (!box) return false;
     const b = box;
     box = null;
+    b.removeAttribute('id');
+    b.querySelectorAll('[id]').forEach((el) => el.removeAttribute('id'));
     inerted.forEach((el) => { el.inert = false; });
     inerted = [];
     doc.documentElement.classList.remove('ot-on');
@@ -292,8 +306,8 @@
   function spotTargets() {
     const v = vacNow();
     return [
-      { el: $('#h-vac-panel'), t: '겨울방학 칸', d: v ? '개학 D-day, 오늘 목표, 아침 도장이 여기 있어요. 날짜·목표는 ‘날짜·목표 바꾸기’에서 고쳐요.' : '방학 날짜를 넣으면 여기에 개학 D-day와 오늘 목표가 나와요.' },
-      { el: $('#h-season-panel'), t: '겨울 시즌 칸', d: '지금 등급과 다음 등급까지 남은 시간이 보여요. ‘시즌 보기’에서 전체 순위와 이번 주 도전 과제를 봐요.' },
+      { el: $doc('#h-vac-panel'), t: '겨울방학 칸', d: v ? '개학 D-day, 오늘 목표, 아침 도장이 여기 있어요. 날짜·목표는 ‘날짜·목표 바꾸기’에서 고쳐요.' : '방학 날짜를 넣으면 여기에 개학 D-day와 오늘 목표가 나와요.' },
+      { el: $doc('#h-season-panel'), t: '겨울 시즌 칸', d: '지금 등급과 다음 등급까지 남은 시간이 보여요. ‘시즌 보기’에서 전체 순위와 이번 주 도전 과제를 봐요.' },
     ].filter((x) => x.el && !x.el.hidden && x.el.offsetParent !== null);
   }
   function spotlight() {
@@ -323,13 +337,13 @@
     const show = () => {
       const x = list[i];
       x.el.scrollIntoView({ block: 'center', behavior: 'auto' });
-      $('#ot-tip-t').textContent = x.t;
-      $('#ot-tip-d').textContent = x.d;
-      $('#ot-tip-n').textContent = list.length > 1 ? `${i + 1}/${list.length}` : '';
-      $('#ot-tip-ok').textContent = i < list.length - 1 ? '다음' : '알겠어요';
+      $doc('#ot-tip-t').textContent = x.t;
+      $doc('#ot-tip-d').textContent = x.d;
+      $doc('#ot-tip-n').textContent = list.length > 1 ? `${i + 1}/${list.length}` : '';
+      $doc('#ot-tip-ok').textContent = i < list.length - 1 ? '다음' : '알겠어요';
       spot.setAttribute('aria-label', x.t);
       place();
-      $('#ot-tip-ok').focus({ preventScroll: true });
+      $doc('#ot-tip-ok').focus({ preventScroll: true });
     };
     const step2 = () => { if (++i < list.length) show(); else endSpot(true); };
     spot.addEventListener('click', step2);
@@ -354,7 +368,7 @@
   function renderHome() {
     const m = mem();
     const show = live() && !m.done && !m.off && !box;
-    let strip = $('#ot-strip');
+    let strip = $doc('#ot-strip');
     if (!show) { if (strip) strip.hidden = true; }
     else {
       if (!strip) {
@@ -371,7 +385,7 @@
         `<small>${mid ? `${CARDS[m.step].name}부터 이어서` : '방학 날짜 · 목표 등급 · 시즌 순위 · 꾸밈, 1분이면 돼요'}</small></span><i aria-hidden="true">›</i></button>` +
         '<button class="icon-btn ot-strip-x" type="button" data-ot="hide" aria-label="방학 준비 띠 숨기기" title="숨기기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>';
     }
-    const again = $('#ot-again');
+    const again = $doc('#ot-again');
     if (again) again.hidden = !live();
   }
 
@@ -430,7 +444,7 @@
     else if (e.key === 'Enter' && e.target && e.target.id === 'ot-nick') { e.preventDefault(); join(); }
   });
   // 로그인·순위 참여가 바뀌면 카드 ③을 다시 그린다
-  store.subscribe(() => { if (box && CARDS[step].id === 'season' && !doc.activeElement.closest('#ot-rank')) { const r = $('#ot-rank'); if (r) r.innerHTML = rankBox(); } });
+  store.subscribe(() => { if (box && CARDS[step].id === 'season') repaintRank(); });
 
   // 띠는 홈을 그릴 때마다 (js/app.js renderHome)
   renderHome();
