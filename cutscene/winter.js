@@ -48,7 +48,7 @@
 
   const POS_A = [7, 0, -6.5], ROT_A = -1.2;          // 달력 옆 (왼손이 벽 쪽)
   const BED_SIT = [-29, 8, 4], ROT_BED = 0.5;        // 침대 위 이불
-  const BED_LIE = [-29, 15.4, 9];                     // 누우면 머리가 베개 쪽(-z)
+  const BED_LIE = [-29, 15.7, 10];                     // 누우면 머리가 베개 쪽(-z)
   const POS_D = [-4, 0, 6];                           // 깨어나 바닥에
   const BLANKET_AT = [-29, 7.6, 3.5];
 
@@ -182,6 +182,7 @@
         // 뒤로 벌렁 (몸의 등이 이불에 닿게: 바닥 가운데를 축으로 -90도)
         const k = inOut(seg(t, 12.2, 12.65));
         p.lean = [-Math.PI / 2 * k, 0];
+        p.rotY = lerp(ROT_BED, 0, inOut(seg(t, 12.2, 12.45))); // 먼저 베개 쪽으로 돌아앉고 넘어간다 (머리가 왼벽·머리판을 뚫지 않게)
         p.pos = lerp3(BED_SIT, BED_LIE, k);
         p.pos[1] += Math.sin(k * Math.PI) * 2;
         p.eyes = t > 12.4 ? 'blink' : 'worried'; p.mouth = 'flat';
