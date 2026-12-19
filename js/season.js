@@ -285,6 +285,9 @@
     const ph = W.seasonPhase(t);
     if (ph.phase === 'after' && W.daysBetween(S.end, t) > LATE) { panel.hidden = true; return; }
     panel.hidden = false;
+    // 제목 아이콘은 체스 말(나이트): 눈송이인 겨울방학 칸과 한눈에 구분 (5.0 화면 비평)
+    const hic = panel.querySelector('.panel-head h2 svg');
+    if (hic && !hic.classList.contains('tier-pc')) hic.outerHTML = pieceSvg('knight', 'ic');
     if (ph.phase === 'before') {
       $('#h-season-sub').textContent = `${W.md(S.start)} 시작`;
       el.innerHTML = `<p class="wv-lead">겨울 시즌이 ${dayLabel(S.start)}에 시작해요 (D-${ph.dLeft}). 공부한 시간만큼 폰에서 퀸까지 등급이 올라가요.</p>`;
@@ -292,7 +295,7 @@
     }
     const s = W.seasonStats(st, t);
     const rk = rankText();
-    $('#h-season-sub').textContent = ph.phase === 'on' ? `${ph.day}일째 · 끝까지 D-${ph.dLeft}` : '시즌 끝';
+    $('#h-season-sub').textContent = ph.phase === 'on' ? `${ph.day}일째 · ${W.md(S.end)}까지` : '시즌 끝'; // D-day는 겨울방학 칸(개학 D-n) 하나만 (5.0 화면 비평)
     let html = `<a class="ss-home-me" href="#season" data-go="season">${pieceSvg(s.tier.id, 'mid')}<span class="ss-home-t"><b>${esc(s.tier.name)}</b>` +
       `<span class="muted small">${ph.phase === 'after' ? '최종 등급 · ' : ''}시즌 ${fmt(s.total)}${rk ? ' · ' + rk : ''}</span></span></a>`;
     if (s.next && ph.phase === 'on') html += `<div class="ss-next"><div class="bar"><div class="bar-fill" style="width:${s.pct}%"></div></div><span class="small">${esc(s.next.name)}까지 ${fmt(s.toNext)}</span></div>`;
@@ -563,7 +566,7 @@
     if (!box || App.view !== 'season') return;
     const v = net.view, u = user();
     const head = `<div class="panel-head"><h2>전체 순위</h2>${remote() ? `<button class="btn link sm" type="button" data-ss="refresh"${net.busy ? ' disabled' : ''}>${net.busy ? '불러오는 중…' : '새로 고침'}</button>` : ''}</div>`;
-    const note = '<p class="muted small ss-note">순위는 타이머·스톱워치·잠금 타이머로 잰 시간만 세요(직접 기록은 빼요). 다른 사람에게는 별명·시간·등급만 보여요.</p>';
+    const note = '<p class="muted small ss-note">순위는 타이머·스톱워치·잠금 타이머로 잰 시간만 세요(직접 기록은 빼요). 다른 사람에게는 별명·시간·등급만 보여요. 말 모양은 시즌 등급이라 직접 기록도 들어가요.</p>';
     if (!remote()) { box.innerHTML = head + '<p class="muted">전체 순위는 앱 주소(mjleo6278-thecreater.github.io)에서 열었을 때 보여요.</p>' + note; return; }
     let list = '';
     if (v) {

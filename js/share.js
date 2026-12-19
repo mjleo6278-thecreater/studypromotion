@@ -366,7 +366,7 @@
       tierPiece(ctx, d.tier.id, X0 + 40, y + 30, 130, d.tier.id === 'queen' ? C.accent : '#f5f5f5', scarf);
       text(ctx, '겨울 시즌 등급', X0 + 210, y + 80, 34, 500, C.sub);
       text(ctx, d.tier.name, X0 + 210, y + 148, 64, 800, C.text);
-      if (d.tier.total) text(ctx, `시즌 ${fm(d.tier.total)}`, X1 - 40, y + 148, 36, 600, C.sub, 'right');
+      if (d.tier.total) text(ctx, `${root.Winter ? root.Winter.mdShort(root.Winter.SEASON.start) + '부터' : '시즌'} ${fm(d.tier.total)}`, X1 - 40, y + 148, 36, 600, C.sub, 'right'); // 방학 시간과 다른 기간임을 밝힘
       if (d.rank) text(ctx, `전체 ${d.rank.rank}위 / ${d.rank.total}명`, X1 - 40, y + 80, 34, 700, C.accent, 'right');
       y += 190;
     }
