@@ -146,6 +146,7 @@ const SEASON_OFF = '2027-03-05T20:00:00+09:00'; // 시즌 끝
     const fit = async (sel) => page.evaluate((sel) => { const a = document.querySelector('.ot-hole').getBoundingClientRect(), b = document.querySelector(sel).getBoundingClientRect(); return Math.abs(a.top + 6 - b.top) < 3 && Math.abs(a.height - 12 - b.height) < 3 && a.top >= 0 && a.bottom <= innerHeight; }, sel);
     await page.waitForTimeout(350);
     assert(await fit('#h-vac-panel') && /겨울방학 칸/.test(await text(page, '.ot-tip')) && /1\/2/.test(await text(page, '#ot-tip-n')), '1/2 겨울방학 칸을 짚음 (화면 안)');
+    assert(/방학이 시작되면 개학 D-day/.test(await text(page, '#ot-tip-d')) && /방학까지 D-/.test(await text(page, '#h-vac-panel')), '방학 전: 칸에는 방학까지 D-n만 있으니 설명도 \'방학이 시작되면 …\'');
     await shot(page, '7-spot1');
     await tap(page, '#ot-tip-ok');
     await page.waitForTimeout(350);
@@ -176,6 +177,8 @@ const SEASON_OFF = '2027-03-05T20:00:00+09:00'; // 시즌 끝
     const { ctx, page } = await open();
     await page.waitForSelector('#ot-strip:not([hidden])');
     assert(/방학 준비하기/.test(await text(page, '#ot-strip')) && await page.evaluate(() => { const s = document.getElementById('ot-strip'); return s.previousElementSibling.classList.contains('tagline'); }), "홈 맨 위(인사말 아래)에 '방학 준비하기' 띠");
+    assert(/전체 순위/.test(await text(page, '#ot-strip')) && !/시즌 순위/.test(await text(page, '#ot-strip')), "띠 작은 글도 다른 곳처럼 '전체 순위'");
+    assert(await page.$eval('#h-vac-panel', (p) => p.hidden), '띠가 보이는 동안 겨울방학 안내 칸(날짜 넣기)은 숨김 — 안내는 한 번에 하나');
     await shot(page, '9-strip');
     await tap(page, '[data-ot="open"]');
     await page.waitForSelector('#ot.in');
@@ -207,6 +210,15 @@ const SEASON_OFF = '2027-03-05T20:00:00+09:00'; // 시즌 끝
     await page.waitForFunction(() => window.OT);
     await page.waitForTimeout(500);
     assert(!(await page.$('#ot-strip:not([hidden])')), '숨긴 띠는 다시 열어도 안 보임');
+    await ctx.close();
+  }
+  {
+    // 날짜 없이 띠 ✕ → 겨울방학 안내 칸이 바로(다시 열지 않아도) 나타남
+    const { ctx, page } = await open();
+    await page.waitForSelector('#ot-strip:not([hidden])');
+    await tap(page, '[data-ot="hide"]');
+    await page.waitForTimeout(100);
+    assert(await page.$eval('#h-vac-panel', (p) => !p.hidden && /방학 날짜 넣기/.test(p.textContent)), '띠 ✕ → 겨울방학 안내 칸이 바로 나타남');
     await ctx.close();
   }
 
@@ -257,6 +269,18 @@ const SEASON_OFF = '2027-03-05T20:00:00+09:00'; // 시즌 끝
         return { wide: body.scrollWidth <= body.clientWidth + 1, foot: foot.bottom <= innerHeight + 1 && foot.top > 0, tall: btns.every((r) => r.height >= 44), sizes: btns.map((r) => Math.round(r.height)), sw: [body.scrollWidth, body.clientWidth], fb: [Math.round(foot.top), Math.round(foot.bottom), innerHeight] };
       });
       assert(m.wide && m.foot && m.tall, JSON.stringify(m) + ` ${vp.width}×${vp.height}${vp.dark ? ' 어두운 화면' : ''} ${i + 1}/4: 옆으로 안 넘침, 아래 단추가 화면 안, 단추 44px 이상`);
+      await page.waitForTimeout(120); // 다음 그림(requestAnimationFrame)에서 '더 있어요' 표시를 맞춘다
+      const fitAll = await page.evaluate(() => { const b = document.getElementById('ot-body'); return { over: b.scrollHeight - b.clientHeight, more: document.getElementById('ot').classList.contains('more') }; });
+      if (vp.width > vp.height) assert(fitAll.over <= 1 && !fitAll.more, `가로 ${i + 1}/4: 내리지 않아도 카드가 다 보임 (넘친 ${fitAll.over}px)`);
+      else if (fitAll.over > 6) {
+        assert(fitAll.more, `세로 ${i + 1}/4: 카드가 길면 아래 단추 줄 위에 '더 있어요' 표시`);
+        await page.$eval('#ot-body', (b) => { b.scrollTop = b.scrollHeight; });
+        await page.waitForTimeout(150);
+        assert(await page.$eval('#ot', (o) => !o.classList.contains('more')), `세로 ${i + 1}/4: 끝까지 내리면 표시가 사라짐`);
+        await page.$eval('#ot-body', (b) => { b.scrollTop = 0; });
+        await page.waitForTimeout(100);
+      }
+      if (vp.width > vp.height && i === 1) assert(await page.evaluate(() => { const b = document.getElementById('ot-body').getBoundingClientRect(); const t = [...document.querySelectorAll('.ot-tier')].map((x) => x.getBoundingClientRect()); return t.length === 4 && t.every((r) => r.bottom <= b.bottom && Math.abs(r.top - t[0].top) < 1); }), '가로 2/4: 네 등급이 한 줄, 잘리지 않음');
       await shot(page, `11-${vp.width}x${vp.height}-${i + 1}`);
       if (i === 0) await tap(page, '#ot-sug');
       if (i < 3) await tap(page, '[data-ot="next"]');

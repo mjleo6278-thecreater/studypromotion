@@ -474,6 +474,9 @@
     }
   }
   const out3 = (o, x0, y0, z0, x1, y1, z1, c) => o.push([x0, y0, z0, x1, y1, z1, c]);
+  // 글자 둘레 비우기: 화면 위 눈송이·반짝이가 글자 상자(둘레 m칸 포함)에 닿는지 (2026-12-20 화면 비평: 글자 위로 지나가지 않게)
+  const hitsText = (boxes, x, y, s, m = 3) => boxes.some((b) => x + s >= b.x - m && x - s <= b.x + b.w + m && y + s >= b.y - m && y - s <= b.y + b.h + m);
+  const textBox = (px, str, x, y, size, align) => { const w = px.textWidth(str, size); return { x: align === 'center' ? x - w / 2 : x, y, w, h: Math.round(size * 1.3) }; };
   function snowFall(u, cam, out, amount = 1) {
     const c = cam.target, e = cam.eye;
     for (let i = 0; i < 150 * amount; i++) {
@@ -759,6 +762,7 @@
     const W = px.w, H = px.h, landscape = st.aspect > 1.2;
     const proj = (p) => { const s = st.R.project(p); return [Math.round(s[0] * W), Math.round(s[1] * H)]; };
     scene.buttons = [];
+    scene.keep = []; // 이 장면에 그린 이름표·깃발 (끝 화면 반짝이가 피해 간다)
     const head = proj(global.Pawn.headTop(sc.pose));
 
     if (sc.mode === 'room' && ED === 'up') {
@@ -901,6 +905,7 @@
             const gearTop = proj([p.pos[0], p.pos[1] + 32, p.pos[2]]);
             const bx = Math.max(4, Math.min(W - bw - 4, gearTop[0] - bw / 2)), by = Math.max(30, gearTop[1] - bh - (isMain ? 6 : 2));
             px.panel(bx, by, bw, bh, { fill: isMain ? INK : 'rgba(28,31,38,.85)', border: g === 'queen' ? GOLD : TEAL });
+            scene.keep.push({ x: bx, y: by, w: bw, h: bh });
             if (k > 0.9) px.text(name, bx + bw / 2, by + 3, size, g === 'queen' ? GOLD : '#ffffff', { align: 'center' });
           }
         }
@@ -914,6 +919,7 @@
       if (bw > 6) {
         const bx = Math.round(Math.max(4, Math.min(W - bw - 4, ft[0] - bw / 2))), by = Math.min(px.h - 80, ft[1] + 4);
         px.panel(bx, by, bw, bh, { fill: INK, border: TEAL, shadow: 'rgba(0,0,0,.3)' });
+        scene.keep.push({ x: bx, y: by, w: bw, h: bh });
         if (k > 0.9) { px.icon('flag', bx + 7, by + 6, TEAL); px.text('3월 1일', bx + 16, by + 3, 10, '#ffffff'); }
       }
     }
@@ -990,19 +996,24 @@
       px.rect(i * cell, j * cell, cell, cell, (i + j) % 2 ? BG : '#1b1e24');
     }
     if (k > 0.05) return;
-    // 눈송이
+    const cy = Math.round(H * 0.42);
+    const kicker = ED === 'up' ? '업데이트 이야기 #2' : '처음 오신 분께', sub = ED === 'up' ? '개발자 폰의 이야기' : '개발자 폰이 알려 드려요';
+    const [iw, ih] = px.iconSize('pawn');
+    const keep = [{ x: W / 2 - 6, y: cy - 46, w: iw * 2, h: ih * 2 + 6 }, textBox(px, kicker, W / 2, cy - 22, 10, 'center'), textBox(px, scene.title, W / 2, cy - 4, 16, 'center'), textBox(px, sub, W / 2, cy + 22, 10, 'center')];
+    // 눈송이 (글자 둘레는 비운다)
     for (let i = 0; i < 26; i++) {
       const x = Math.round(rand(i + 60) * W + Math.sin(t * 1.4 + i) * 4), y = Math.round(frac(t * (0.08 + rand(i + 61) * 0.06) + rand(i + 62)) * H);
-      px.rect(x, y, i % 3 ? 2 : 3, i % 3 ? 2 : 3, i % 2 ? '#ffffff' : '#9fc6e8');
+      const sz = i % 3 ? 2 : 3;
+      if (hitsText(keep, x + sz / 2, y + sz / 2, sz / 2, 4)) continue;
+      px.rect(x, y, sz, sz, i % 2 ? '#ffffff' : '#9fc6e8');
     }
-    const cy = Math.round(H * 0.42);
     const a = clamp(t / 0.4);
     px.icon('pawn', W / 2 - 6, cy - 46 + Math.round((1 - a) * 6), TEAL, 2);
-    px.text(ED === 'up' ? '업데이트 이야기 #2' : '처음 오신 분께', W / 2, cy - 22, 10, TEAL, { align: 'center' });
+    px.text(kicker, W / 2, cy - 22, 10, TEAL, { align: 'center' });
     const title = scene.title;
     const n = Math.floor(seg(t, 0.4, 1.3) * title.length);
     px.text(title, W / 2, cy - 4, 16, '#ffffff', { align: 'center', chars: n, shadow: '#000000' });
-    if (t > 1.4) px.text(ED === 'up' ? '개발자 폰의 이야기' : '개발자 폰이 알려 드려요', W / 2, cy + 22, 10, '#9aa0a8', { align: 'center' });
+    if (t > 1.4) px.text(sub, W / 2, cy + 22, 10, '#9aa0a8', { align: 'center' });
     if (scene.waiting && Math.floor(t * 2) % 2 === 0) {
       px.icon('play', W / 2 - 34, cy + 52, '#ffffff');
       px.text('눌러서 보기', W / 2 + 6, cy + 49, 10, '#ffffff', { align: 'center' });
@@ -1068,9 +1079,12 @@
       const bw = 76;
       button('replay', '다시 보기', 'replay', Math.round(x + (cw - bw) / 2), y + ch - 30, bw, true);
     }
+    const keep = (scene.keep || []).concat([{ x, y, w: cw, h: ch }]);
     for (let i = 0; i < 6; i++) {
       const ph = frac(t * 0.8 + i / 6);
-      px.sparkle(x + 12 + ((i * 37) % (cw - 24)), y - 6 - Math.round(ph * 20), ph < 0.5 ? 2 : 1, i % 2 ? GOLD : '#ffffff');
+      const sx = x + 12 + ((i * 37) % (cw - 24)), sy = y - 6 - Math.round(ph * 20), sz = ph < 0.5 ? 2 : 1;
+      if (hitsText(keep, sx, sy, sz)) continue;
+      px.sparkle(sx, sy, sz, i % 2 ? GOLD : '#ffffff');
     }
   }
 

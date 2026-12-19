@@ -33,7 +33,13 @@
     try { const o = JSON.parse(lsGet(KEY) || 'null'); if (o && typeof o === 'object' && o.s === S.id) return o; } catch (e) { /* 무시 */ }
     return { s: S.id, step: 0 };
   }
-  const save = (o) => lsSet(KEY, JSON.stringify(Object.assign(mem(), o)));
+  // 홈 겨울방학 안내 칸(js/season.js)은 방학 준비 띠가 보이는 동안 숨는다 → done·off가 바뀌면 그 칸도 다시 그린다
+  const seaHome = () => { const sea = root.Season; if (sea && sea.renderHome) { try { sea.renderHome(); } catch (e) { /* 홈이 아직 없음 */ } } };
+  const save = (o) => {
+    const was = mem();
+    lsSet(KEY, JSON.stringify(Object.assign({}, was, o)));
+    if (('done' in o && !!o.done !== !!was.done) || ('off' in o && !!o.off !== !!was.off)) seaHome();
+  };
   // 시즌이 끝나기 전(시작 전 포함)에만 연다
   const live = () => W.seasonPhase(tk()).phase !== 'after';
 
@@ -169,6 +175,7 @@
     $('#ot-count').textContent = `${step + 1}/${N}`;
     const body = $('#ot-body');
     body.innerHTML = c.id === 'dates' ? cardDates() : c.id === 'goal' ? cardGoal() : c.id === 'season' ? cardSeason() : cardDeco();
+    body.dataset.card = c.id; // 낮은 가로 화면에서 카드마다 두 칸으로 놓는다 (styles.css)
     body.scrollTop = 0;
     if (c.id === 'dates') $('#ot-span').innerHTML = spanText();
     if (c.id === 'goal') $('#ot-goal-line').innerHTML = goalLine();
@@ -181,12 +188,22 @@
       `<span class="ot-foot-r">${skip ? `<button class="btn link" type="button" data-ot="skip">${skip}</button>` : ''}` +
       `<button class="btn${nextPrimary ? ' primary' : ''} ot-next" type="button" data-ot="next">${nextLabel}</button></span>`;
     box.setAttribute('aria-label', `방학 준비 ${step + 1}/${N}: ${c.name}`);
+    requestAnimationFrame(moreHint);
     if (focusHead) { const h = $('#ot-h'); if (h) h.focus({ preventScroll: true }); }
     if (c.id === 'season' && !joined && rankCount === null && sea && root.Cloud && root.Cloud.user) {
       sea.count().then((n) => { if (n && box && CARDS[step].id === 'season' && rankCount !== n) { rankCount = n; repaintRank(); } }).catch(() => {});
     }
   }
 
+  // 카드가 화면보다 길면 아래 단추 줄 위에 그늘과 ⌄ 표시 (끝까지 내리면 사라짐)
+  function moreHint() {
+    if (!box) return;
+    const body = $('#ot-body'), foot = $('#ot-foot'), more = $('#ot-more');
+    if (!body || !foot || !more) return;
+    const left = body.scrollHeight - body.scrollTop - body.clientHeight;
+    box.classList.toggle('more', left > 6);
+    more.style.bottom = foot.offsetHeight + 8 + 'px';
+  }
   function open(o) {
     if (box || !live()) return false;
     o = o || {};
@@ -209,10 +226,14 @@
         <button class="icon-btn ot-x" type="button" data-ot="close" aria-label="닫기 (다음에 이어 하기)" title="닫기 (다음에 이어 하기)"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button></div>
       <div class="ot-body" id="ot-body"></div>
       <div class="ot-foot" id="ot-foot"></div>
+      <span class="ot-more" id="ot-more" aria-hidden="true"><svg class="ic"><use href="#i-chev"/></svg></span>
     </div>`;
     inerted = Array.from(doc.body.children).filter((el) => el !== box && !el.inert && el.id !== 'toast');
     inerted.forEach((el) => { el.inert = true; });
     doc.body.appendChild(box);
+    $('#ot-body').addEventListener('scroll', moreHint, { passive: true });
+    // 카드 안 내용이 바뀌어 길이가 달라질 때도 (순위 상자, 날짜 줄, 오류 글 등)
+    if (root.MutationObserver) new MutationObserver(() => requestAnimationFrame(moreHint)).observe($('#ot-body'), { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['hidden'] });
     doc.documentElement.classList.add('ot-on');
     save({ step, done: false });
     paint(true);
@@ -303,11 +324,19 @@
 
   /* ---------- 홈 두 곳 짚어 주기 ---------- */
   let spot = null;
+  // 겨울방학 칸이 지금 보여 주는 것에 맞춘 설명 (방학 전에는 '방학까지 D-n'만 있다)
+  function vacTip(v) {
+    if (!v) return '방학 날짜를 넣으면 여기에 개학 D-day와 오늘 목표가 나와요.';
+    const ph = W.vacPhase(v, tk()).phase;
+    if (ph === 'before') return '지금은 방학까지 남은 날과 방학 하루 목표가 보여요. 방학이 시작되면 개학 D-day, 오늘 목표, 아침 도장이 여기 나와요.';
+    if (ph === 'after') return '방학이 끝났어요. ‘방학 결산 카드’로 방학 동안 공부한 것을 돌아봐요.';
+    return '개학 D-day, 오늘 목표, 아침 도장이 여기 있어요. 날짜·목표는 ‘날짜·목표 바꾸기’에서 고쳐요.';
+  }
   function spotTargets() {
     const v = vacNow();
     return [
-      { el: $doc('#h-vac-panel'), t: '겨울방학 칸', d: v ? '개학 D-day, 오늘 목표, 아침 도장이 여기 있어요. 날짜·목표는 ‘날짜·목표 바꾸기’에서 고쳐요.' : '방학 날짜를 넣으면 여기에 개학 D-day와 오늘 목표가 나와요.' },
-      { el: $doc('#h-season-panel'), t: '겨울 시즌 칸', d: '지금 등급과 다음 등급까지 남은 시간이 보여요. ‘시즌 보기’에서 전체 순위와 이번 주 도전 과제를 봐요.' },
+      { el: $doc('#h-vac-panel'), t: '겨울방학 칸', d: vacTip(v) },
+      { el: $doc('#h-season-panel'), t: '겨울 시즌 칸', d: W.seasonPhase(tk()).phase === 'before' ? '시즌이 시작되면 지금 등급과 다음 등급까지 남은 시간이 여기 나와요. ‘시즌 보기’에서 전체 순위와 이번 주 도전 과제를 봐요.' : '지금 등급과 다음 등급까지 남은 시간이 보여요. ‘시즌 보기’에서 전체 순위와 이번 주 도전 과제를 봐요.' },
     ].filter((x) => x.el && !x.el.hidden && x.el.offsetParent !== null);
   }
   function spotlight() {
@@ -382,7 +411,7 @@
       strip.hidden = false;
       const mid = m.step > 0;
       strip.innerHTML = `<button class="ot-strip-go" type="button" data-ot="open">${snow()}<span><b>${mid ? `방학 준비 마저 하기 (${m.step}/${N})` : '방학 준비하기'}</b>` +
-        `<small>${mid ? `${CARDS[m.step].name}부터 이어서` : '방학 날짜 · 목표 등급 · 시즌 순위 · 꾸밈, 1분이면 돼요'}</small></span><i aria-hidden="true">›</i></button>` +
+        `<small>${mid ? `${CARDS[m.step].name}부터 이어서` : '방학 날짜 · 목표 등급 · 전체 순위 · 꾸밈, 1분이면 돼요'}</small></span><i aria-hidden="true">›</i></button>` +
         '<button class="icon-btn ot-strip-x" type="button" data-ot="hide" aria-label="방학 준비 띠 숨기기" title="숨기기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>';
     }
     const again = $doc('#ot-again');
@@ -446,6 +475,7 @@
   // 로그인·순위 참여가 바뀌면 카드 ③을 다시 그린다
   store.subscribe(() => { if (box && CARDS[step].id === 'season') repaintRank(); });
 
+  root.addEventListener('resize', () => requestAnimationFrame(moreHint));
   // 띠는 홈을 그릴 때마다 (js/app.js renderHome)
   renderHome();
   root.OT = {
@@ -453,4 +483,6 @@
     back: () => endSpot(false) || close(),
     state: mem,
   };
+  // js/season.js가 먼저 읽혀 OT 없이 홈 칸을 그렸으므로, 띠와 겨울방학 안내 칸이 같이 뜨지 않게 한 번 더
+  if (App.view === 'home') seaHome();
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -63,6 +63,8 @@ const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026
       if (sessionStorage.getItem('__seeded')) return;
       sessionStorage.setItem('__seeded', '1');
       localStorage.setItem('studypromotion.welcomeClosed', '1');
+      // 방학 준비(js/ot.js) 띠는 숨긴 사람으로: 띠가 보이는 동안에는 겨울방학 안내 칸이 숨기 때문 (방학 준비는 tests/ot.e2e.js)
+      localStorage.setItem('studypromotion.ot', JSON.stringify({ s: 'w2027', step: 0, off: true }));
       localStorage.setItem('studypromotion.v1', JSON.stringify(Object.assign({ cards: [], reviewLog: [], strokes: [], boardView: {}, events: [], decks: [] }, d)));
     }, data);
     const page = await ctx.newPage();

@@ -4115,3 +4115,35 @@ html.ot-on, html.ot-on body { overflow: hidden; }
   .ot-body { gap: 10px; padding-top: 6px; }
   .ot-deco { height: 96px; }
 }
+/* 아래로 더 있어요: 단추 줄 위 그늘 + ⌄ (js/ot.js moreHint) */
+.ot-in { position: relative; }
+.ot-foot { position: relative; }
+.ot-foot::before { content: ''; position: absolute; left: 0; right: 0; bottom: 100%; height: 30px; background: linear-gradient(rgba(0, 0, 0, 0), var(--bg)); opacity: 0; pointer-events: none; transition: opacity .2s; }
+.ot.more .ot-foot::before { opacity: 1; }
+.ot-more { position: absolute; left: 50%; width: 30px; height: 30px; margin-left: -15px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(0, 0, 0, .12); display: flex; align-items: center; justify-content: center; opacity: 0; transform: translateY(4px); pointer-events: none; transition: opacity .2s, transform .2s; }
+.ot-more .ic { width: 16px; height: 16px; transform: rotate(90deg); color: var(--muted); stroke-width: 2.4; }
+.ot.more .ot-more { opacity: 1; transform: none; }
+/* 폰 가로(낮고 넓은 화면): 위아래를 줄이고 카드를 두 칸으로 (5.0 화면 비평 1번: 룩·퀸이 잘리고 더 있다는 표시가 없었음) */
+@media (max-height: 520px) and (min-width: 600px) {
+  .ot-in { max-width: 760px; }
+  .ot-top { padding: 2px 8px 0 20px; }
+  .ot-h { font-size: 19px; margin-top: 0; }
+  .ot-lead { font-size: 13.5px; line-height: 1.45; margin-top: -6px; }
+  .ot-body { padding: 4px 20px 14px; }
+  .ot-foot { padding: 4px 16px 6px; }
+  .ot-next { padding: 10px 18px; }
+  .ot-tiers { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .ot-tier { grid-template-columns: 1fr; grid-template-areas: 'p' 't' 's'; justify-items: center; text-align: center; padding: 8px 6px; gap: 2px; }
+  .ot-tier .tier-pc { width: 32px; height: 32px; }
+  .ot-tier-t { align-items: center; }
+  .ot-body[data-card='dates'], .ot-body[data-card='season'], .ot-body[data-card='deco'] { display: grid; grid-template-columns: 1fr 1fr; gap: 10px 16px; align-content: start; }
+  .ot-body[data-card] > .ot-h, .ot-body[data-card] > .ot-lead, .ot-body[data-card] > .ot-err { grid-column: 1 / -1; }
+  .ot-body[data-card='dates'] > .ot-sug { grid-column: 1; grid-row: 3 / span 2; align-self: start; }
+  .ot-body[data-card='dates'] > .ot-dates, .ot-body[data-card='dates'] > .ot-span { grid-column: 2; }
+  .ot-body[data-card='season'] > .ot-ladder, .ot-body[data-card='season'] > .ot-rules { grid-column: 1; }
+  .ot-body[data-card='season'] > .ot-rank { grid-column: 2; grid-row: 3 / span 2; align-self: start; }
+  .ot-body[data-card='deco'] > .ot-deco { grid-column: 1; grid-row: 3 / span 2; height: 120px; }
+  .ot-body[data-card='deco'] > .ot-switch, .ot-body[data-card='deco'] > .ot-note { grid-column: 2; }
+  .ot-rules { font-size: 13.5px; }
+  .ot-rank { padding: 12px; gap: 8px; }
+}
