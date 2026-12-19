@@ -53,7 +53,7 @@
   const BLANKET_AT = [-29, 7.6, 3.5];
 
   // 꿈에서 달력 넘기는 시각 (12월 → 1월 → 2월 → 3월 2일 개학)
-  const FLIPS = [{ t: 14.3, m: 1 }, { t: 15.2, m: 2 }, { t: 16.05, m: 3 }];
+  const FLIPS = [{ t: 14.85, m: 1 }, { t: 15.4, m: 2 }, { t: 16.05, m: 3 }];
   const DREAM = { t0: 12.95, t1: 18.5 };
 
   const faceDir = (rotY) => [Math.sin(rotY), 0, Math.cos(rotY)];
@@ -165,8 +165,8 @@
           // 엄지로 화면을 끌어내림
           const sw = seg(t, SWIPE.t0 - 0.2, SWIPE.t0) * (1 - seg(t, SWIPE.t1, SWIPE.t1 + 0.2));
           if (sw > 0) {
-            const v = 0.42 + 0.3 * inOut(seg(t, SWIPE.t0, SWIPE.t1));
-            const tip = screenLocal(0.6, v, global.Pawn.FINGER + 0.2);
+            const v = 0.5 + 0.3 * inOut(seg(t, SWIPE.t0, SWIPE.t1));
+            const tip = screenLocal(0.86, v, global.Pawn.FINGER + 0.2);
             p.handR = lerp3(hr, tip, inOut(sw));
             p.handRotR = [0.5 * inOut(sw), 0, 0];
             p.pointR = sw > 0.5;
@@ -231,68 +231,127 @@
   const laneZ = (k) => -k * TR.LANE;
   const MAIN_HOPS = [0.75, 1.6, 2.45, 3.3, 4.15, 5.0, 6.75]; // 칸 i → i+1 시작 (E 기준)
   const HOP_D = 0.42;
+  const FINISH = [TR.N * TR.SQ + 3, 2, -(TR.LANES - 1) * TR.LANE / 2]; // 결승선 가운데
   const GEAR_AT = [[7, 'queen'], [6, 'rook'], [4, 'bishop'], [2, 'knight']];
   const gearOf = (sq) => { for (const [n, g] of GEAR_AT) if (sq >= n) return g; return null; };
   const TIER_NAME = { knight: '나이트', bishop: '비숍', rook: '룩', queen: '퀸' };
-  const OTHERS = [ // 이름 없는 폰들 (전체 유저): 줄 k, 목도리 색, 시작 칸, 첫 깡충, 간격
-    { k: 1, scarf: [0xff9aa2, 0xe67a85], start: 1, t0: 0.4, every: 1.7 },
-    { k: 2, scarf: [0xffd23f, 0xe0b520], start: 3, t0: 1.1, every: 2.1 },
-    { k: 3, scarf: [0x769656, 0x5e7d45], start: 0, t0: 0.2, every: 1.45 },
-    { k: 4, scarf: [0xa78bfa, 0x8b6fe0], start: 2, t0: 0.8, every: 1.9 },
+  // 이름 없는 폰들 (전체 유저): 줄 k, 목도리 색, 시작 칸(음수 = 판 밖 왼쪽), 첫 깡충, 간격, 멈출 칸
+  const OTHERS = [
+    { k: 1, scarf: [0xff9aa2, 0xe67a85], start: -2, t0: 2.4, every: 1.05, cap: 6 },
+    { k: 2, scarf: [0xffd23f, 0xe0b520], start: -1, t0: 3.0, every: 1.3, cap: 4 },
+    { k: 3, scarf: [0xa78bfa, 0x8b6fe0], start: -3, t0: 2.0, every: 1.0, cap: 5 },
   ];
-  function trackState(u, hops) {
-    let sq = 0, x = sqX(0), y = 0, hopK = -1;
+  const ROT_TRACK = 1.2;
+  function trackState(u, hops, start) {
+    let sq = start;
     for (let i = 0; i < hops.length; i++) {
       const h = hops[i];
-      if (u >= h + HOP_D) { sq = i + 1; continue; }
-      if (u >= h) { hopK = (u - h) / HOP_D; const a = sqX(i), b = sqX(i + 1); x = lerp(a, b, inOut(hopK)); y = Math.sin(hopK * Math.PI) * 5; return { sq: i, x, y, hopK, landAt: null }; }
+      if (u >= h + HOP_D) { sq = start + i + 1; continue; }
+      if (u >= h) {
+        const k = (u - h) / HOP_D;
+        return { sq, x: lerp(sqX(sq), sqX(sq + 1), inOut(k)), y: Math.sin(k * Math.PI) * 5, hopK: k, landAt: i > 0 ? hops[i - 1] + HOP_D : null };
+      }
       break;
     }
-    x = sqX(sq);
-    const landAt = sq > 0 ? hops[sq - 1] + HOP_D : null;
-    return { sq, x, y, hopK, landAt };
+    const n = sq - start;
+    return { sq, x: sqX(sq), y: 0, hopK: -1, landAt: n > 0 ? hops[n - 1] + HOP_D : null };
   }
-  const othersHops = (o) => { const n = 6 - o.start, out = []; for (let i = 0; i < n; i++) out.push(o.t0 + i * o.every); return out; };
+  const othersHops = (o) => { const out = []; for (let i = 0; i < o.cap - o.start; i++) out.push(o.t0 + i * o.every); return out; };
   function poseTrack(u, which) {
     const isMain = which == null;
     const o = isMain ? null : OTHERS[which];
     const hops = isMain ? MAIN_HOPS : othersHops(o);
-    const st = trackState(u, hops);
     const start = isMain ? 0 : o.start;
-    const sq = start + st.sq;
-    const z = laneZ(isMain ? 0 : o.k);
-    const p = { pos: [st.x + (isMain ? 0 : sqX(start) - sqX(0)), 2 + st.y, z], rotY: 1.05, lean: [0, 0], squash: 1, head: [0, 0, 0], bob: 0, eyes: 'normal', mouth: 'smile', handL: REST_L.slice(), handR: REST_R.slice() };
-    if (!isMain) p.pos[0] = sqX(start + Math.min(st.sq, hops.length)) + (st.hopK >= 0 ? (inOut(st.hopK)) * TR.SQ - TR.SQ * 0 : 0) - (st.hopK >= 0 ? TR.SQ * 0 : 0);
-    if (!isMain && st.hopK >= 0) p.pos[0] = lerp(sqX(start + st.sq), sqX(start + st.sq + 1), inOut(st.hopK));
+    const st = trackState(u, hops, start);
+    const sq = st.sq;
+    const p = { pos: [st.x, 2 + st.y, laneZ(isMain ? 0 : o.k)], rotY: ROT_TRACK + (isMain ? 0 : (which % 2 ? 0.06 : -0.05)), lean: [0, 0], squash: 1, head: [0, 0, 0], bob: 0, eyes: 'normal', mouth: 'smile', handL: REST_L.slice(), handR: REST_R.slice() };
     const blink = ((u + (which || 0) * 0.7) % 2.9) > 2.78;
     p.eyes = blink ? 'blink' : 'normal';
     if (st.hopK >= 0) {
-      p.handL = [-8.2, 11 + 3 * Math.sin(st.hopK * Math.PI), 2]; p.handR = [9.2, 11 + 3 * Math.sin(st.hopK * Math.PI), 2];
+      const a = Math.sin(st.hopK * Math.PI);
+      p.handL = [-8.2, 11 + 3 * a, 2]; p.handR = [9.2, 11 + 3 * a, 2];
       p.eyes = 'happy'; p.mouth = 'open';
     } else if (st.landAt != null && u - st.landAt < 0.14) p.squash = 0.86 + (u - st.landAt);
     // 머리 장식: 칸 2·4·6·7에서 바뀜. 바뀌는 순간 톡 커진다
-    const effSq = st.hopK >= 0 ? sq : sq;
-    p.gear = gearOf(effSq);
-    if (p.gear && st.landAt != null) {
-      const prev = gearOf(effSq - 1);
-      if (prev !== p.gear) {
-        const q = (u - st.landAt) / 0.35;
-        p.gearPop = q < 1 ? 0.2 + 1.05 * back(clamp(q)) : 1;
-        if (q < 2.2) { p.eyes = 'happy'; p.mouth = 'open'; }
-      }
+    p.gear = gearOf(sq);
+    if (p.gear && st.hopK < 0 && st.landAt != null && gearOf(sq - 1) !== p.gear) {
+      const q = (u - st.landAt) / 0.35;
+      p.gearPop = q < 1 ? 0.2 + 1.05 * back(clamp(q)) : 1;
+      if (q < 2.2) { p.eyes = 'happy'; p.mouth = 'open'; }
     }
     if (isMain && sq >= 7 && st.hopK < 0) {
-      // 퀸! 보는 사람 쪽으로 돌아 신나서 제자리 깡충
+      // 퀸! 신나서 제자리 깡충, 만세
       const k = u - (MAIN_HOPS[6] + HOP_D);
-      p.rotY = lerp(1.05, 0.35, inOut(clamp(k / 0.5)));
       const q = ((k - 0.5) % 0.75) / 0.4;
       if (k > 0.5 && q < 1) p.pos[1] = 2 + Math.sin(q * Math.PI) * 2.5;
       const up = inOut(clamp((k - 0.3) / 0.3));
       p.handL = lerp3(REST_L, [-8.6, 19, 2], up); p.handR = lerp3(REST_R, [9.6, 19, 2], up);
       p.eyes = 'happy'; p.mouth = 'open';
     }
-    if (!isMain) p.rotY = 1.05 + (which % 2 ? 0.08 : -0.05);
     return p;
+  }
+
+  // ---------- '기본 + 겨울' 편 (N1~N3, 다리) ----------
+  const RANGE = ['1단원 함수', '2단원 수열', '3단원 미분', '4단원 적분', '5단원 확률', '6단원 통계', '7단원 벡터']; // 예시 범위
+  const CHECKS = [4.2, 5.5, 6.8, 13.3, 13.75, 14.2, 14.65];   // 범위를 하나씩 체크하는 시각
+  const NEW_HOPS = CHECKS.map((c, i) => c + (i < 3 ? 0.25 : 0.12)); // 체크하면 한 칸 전진
+  const PROMO = NEW_HOPS[6] + HOP_D + 0.08;                    // 끝 칸 → 프로모션!
+  const TIMER = { t0: 8.9, t1: 12.4 };                         // 타이머 0:00 → 2:00:00
+  const SNOW_BR = { t0: 17.0, cover: 18.6 };                    // 다리: 판 위에 눈이 내려 덮임
+  function poseBoard(t) {
+    const st = trackState(t, NEW_HOPS, 0);
+    const p = { pos: [st.x, 2 + st.y, 0], rotY: ROT_TRACK, lean: [0, 0], squash: 1, head: [0, 0, 0], bob: 0, eyes: 'normal', mouth: 'smile', handL: REST_L.slice(), handR: REST_R.slice() };
+    const blink = (t % 2.9) > 2.78;
+    p.eyes = blink ? 'blink' : 'normal';
+    if (st.hopK >= 0) {
+      const a = Math.sin(st.hopK * Math.PI);
+      p.handL = [-8.2, 11 + 3 * a, 2]; p.handR = [9.2, 11 + 3 * a, 2]; p.eyes = 'happy'; p.mouth = 'open';
+    } else if (st.landAt != null && t - st.landAt < 0.14) p.squash = 0.86 + (t - st.landAt);
+    if (t > TIMER.t0 - 0.3 && t < TIMER.t1 + 0.4) {
+      // 타이머 켜고 집중: 고개 숙이고 끄덕끄덕
+      p.rotY = lerp(ROT_TRACK, 0.5, inOut(seg(t, TIMER.t0 - 0.3, TIMER.t0 + 0.2)));
+      p.head = [0.22 + Math.sin(t * 3) * 0.05, 0, 0];
+      p.handL = [-6.5, 9, 6.5]; p.handR = [7.5, 9, 6.5];
+      p.mouth = 'closed';
+    }
+    if (t >= TIMER.t1 + 0.4 && t < SHOT.N3) { p.rotY = lerp(0.5, ROT_TRACK, inOut(seg(t, TIMER.t1 + 0.4, TIMER.t1 + 0.8))); p.eyes = 'happy'; }
+    if (t > PROMO) {
+      // 프로모션! 만세 + 깡충
+      const k = t - PROMO, q = (k % 0.7) / 0.38;
+      if (q < 1 && t < SHOT.BR) p.pos[1] = 2 + Math.sin(q * Math.PI) * 3;
+      const up = inOut(clamp(k / 0.25)) * (1 - inOut(seg(t, SHOT.BR - 0.1, SHOT.BR + 0.2)));
+      p.handL = lerp3(p.handL, [-8.6, 19, 2], up); p.handR = lerp3(p.handR, [9.6, 19, 2], up);
+      p.eyes = 'happy'; p.mouth = 'open';
+      p.rotY = lerp(ROT_TRACK, 0.6, inOut(clamp(k / 0.4)));
+    }
+    if (t >= SHOT.BR) {
+      // 다리: 눈이 내려 오들오들 → 목도리를 고쳐 매고 씩
+      p.rotY = 0.6;
+      const shiver = t > 17.5 && t < 18.4;
+      p.eyes = shiver ? 'squeeze' : t < 17.5 ? 'normal' : t < 19.2 ? 'normal' : 'happy';
+      p.mouth = shiver ? 'wavy' : t > 19.2 ? 'smile' : 'closed';
+      if (shiver) { p.lean = [0, Math.sin(t * 46) * 0.035]; p.handL = [-5.5, 10, 6]; p.handR = [6.5, 10, 6]; p.squash = 0.96; }
+      if (t >= 18.4 && t < 19.3) {
+        // 목도리 매만지기: 두 손이 목(목도리 높이 9~11) 앞으로
+        const k = inOut(seg(t, 18.4, 18.65)) * (1 - inOut(seg(t, 19.05, 19.3)));
+        const w = Math.sin((t - 18.4) * 14) * 0.8;
+        p.handL = lerp3(REST_L, [-3, 10.5 + w, 7.5], k); p.handR = lerp3(REST_R, [4, 10.5 - w, 7.5], k);
+        p.head = [-0.1 * k, 0, 0];
+      }
+    }
+    return p;
+  }
+  function camBoard(t, aspect, pose) {
+    const follow = [pose.pos[0] + 5, 13, -3];
+    const ahead = [pose.pos[0] + 10, 11, -2]; // 앞으로 갈 칸이 보이게
+    if (t < SHOT.N2) return S(aspect, ahead, 25, 19, 0.42, 0.34, { shiftY: aspect < 1 ? -0.13 : -0.08 });
+    if (t < SHOT.N3) {
+      const k = inOut(seg(t, SHOT.N2, SHOT.N2 + 0.8)) * (1 - inOut(seg(t, SHOT.N3 - 0.5, SHOT.N3)));
+      return S(aspect, lerp3(follow, [pose.pos[0] + 1, 14, 0], k), lerp(22, 15, k), lerp(20, 15, k), lerp(0.58, 0.45, k), lerp(0.3, 0.22, k), { shiftY: aspect < 1 ? -0.24 : -0.1 });
+    }
+    if (t < SHOT.BR) return S(aspect, lerp3(ahead, follow, inOut(seg(t, 14.6, 15.3))), lerp(27, 22, inOut(seg(t, 14.6, 15.3))), 19, 0.45, 0.32, { shiftY: aspect < 1 ? -0.2 : -0.1 });
+    const k = inOut(seg(t, SHOT.BR, SHOT.BR + 1.2));
+    return S(aspect, lerp3(follow, [pose.pos[0] + 0.5, 15, 0], k), lerp(22, 14, k), lerp(20, 14, k), lerp(0.58, 0.6, k), lerp(0.3, 0.18, k));
   }
 
   // ---------- 카메라 ----------
@@ -319,8 +378,8 @@
       const m = phoneMatrix(t, pose);
       const tgt = screenPoint(m, 0.5, 0.48, 0);
       const d = Math.hypot(tgt[0] - eye[0], tgt[1] - eye[1], tgt[2] - eye[2]);
-      const tv = Math.max(7.8 / d, 3.9 / (d * aspect));
-      return { eye, target: tgt, fov: Math.min(1.35, 2 * Math.atan(tv)), near: 0.3, far: 400 };
+      const tv = Math.max(9.6 / d, 5.4 / (d * aspect));
+      return { eye, target: tgt, fov: Math.min(1.45, 2 * Math.atan(tv)), near: 0.3, far: 400 };
     }
     if (t < SHOT.C) {
       // 멍한 얼굴 → 벌렁
@@ -328,10 +387,15 @@
       const head = [BED_SIT[0] + 0.5, BED_SIT[1] + 15.5, BED_SIT[2] + 0.5];
       return S(aspect, lerp3(head, [-27, 16, 2], k), lerp(12.5, 18, k), lerp(12, 15, k), lerp(0.55, 0.45, k), lerp(0.12, 0.45, k));
     }
+    if (t < 14.6) {
+      // C1a: 위에서 본 잠든 얼굴과 이불
+      const k = inOut(seg(t, 13.0, 14.6));
+      return S(aspect, [BED_LIE[0] + 0.5, 19, lerp(-3, -5, k)], lerp(17, 15.5, k), lerp(17, 15.5, k), 0.12, 1.0);
+    }
     if (t < 16.0) {
-      // C1: 꿈 전체 (침대·달력·창)
-      const k = inOut(seg(t, 13.0, 16.0));
-      return S(aspect, lerp3([-17, 22, -6], [-16, 22, -7], k), lerp(30, 28, k), 20, 0.22, lerp(0.5, 0.45, k));
+      // C1b: 달력이 넘어가고 창밖은 낮·밤이 휙휙
+      const k = inOut(seg(t, 14.6, 16.0));
+      return S(aspect, lerp3([0, 27, -15], [-1.5, 26.5, -15], k), lerp(18, 16.5, k), 14, -0.1, 0.1);
     }
     if (t < 17.0) {
       // C2: 달력 3월 2일 '개학'
@@ -342,9 +406,9 @@
     if (t < SHOT.D) {
       // C3: 눈에 파묻힌 얼굴 (위에서)
       let j = 0; if (t > 17.3) j = Math.sin(t * 46) * 0.12;
-      const face = [BED_LIE[0] + 0.5 + j, BED_LIE[1] + 6.6, BED_LIE[2] - 16];
+      const face = [BED_LIE[0] + 0.5 + j, BED_LIE[1] + 6.6, BED_LIE[2] - 13];
       const k = inOut(seg(t, 17.0, 18.4));
-      return S(aspect, face, lerp(12, 10.5, k), lerp(10, 9, k), 0.1, 1.05);
+      return S(aspect, face, lerp(15, 12.5, k), lerp(14, 12, k), 0.1, 1.08);
     }
     // D: 깨어남 → 번뜩
     const k = inOut(seg(t, 18.5, 19.3)), k2 = inOut(seg(t, 19.5, 20.1));
@@ -355,10 +419,11 @@
     const follow = [main.pos[0] + 5, 13, -3];
     const fe = 6.0; // F 시작 (E 기준)
     if (u < fe) return S(aspect, follow, 22, 20, 0.58, 0.3);
-    const k = inOut(clamp((u - fe) / 1.6));
-    const wide = [62, 4, -42];
-    const drift = clamp((u - fe - 1.6) / 6) * 4;
-    return S(aspect, lerp3(follow, [wide[0] + drift, wide[1], wide[2]], k), lerp(22, 66, k), lerp(20, 50, k), lerp(0.58, 0.42 + drift * 0.01, k), lerp(0.3, 0.52, k), { shiftY: aspect < 1 ? lerp(-0.12, -0.2, k) : -0.1 });
+    // F: 결승 쪽에서 돌아보며 모두가 달려오는 모습
+    const k = inOut(clamp((u - fe) / 1.7));
+    const drift = clamp((u - fe - 1.7) / 6);
+    const wide = [sqX(4) + drift * 6, 6, -laneZ(0) - TR.LANE * 1.5];
+    return S(aspect, lerp3(follow, wide, k), lerp(22, 35, k), lerp(20, 27, k), lerp(0.58, 1.42 - drift * 0.05, k), lerp(0.3, 0.4, k), { fov: lerp(0.55, 0.7, k), shiftY: aspect < 1 ? lerp(-0.12, -0.24, k) : -0.12 });
   }
 
   // ---------- 입자 ----------
@@ -383,33 +448,38 @@
       out.push([x - s, y - s, z - s, x + s, y + s, z + s, i % 4 ? 0xffffff : 0xe8f1fa]);
     }
   }
-  // 이불·머리 둘레에 쌓이는 눈 (2×2 기둥). 머리(얼굴) 자리는 비워 둔다
+  // 이불·머리 둘레에 쌓이는 눈 (2×2 기둥). 얼굴(위를 봄) 자리는 비워 두고, 머리 옆은 얼굴 높이 바로 아래까지
+  const PILE_COL = [0xe4edf7, 0xd5e2f0, 0xf2f6fb, 0xc9d9ea];
   function snowPile(t, out) {
-    const g = inOut(seg(t, 13.6, 16.6)) * (1 - clamp((t - 18.48) / 0.05));
-    if (g <= 0) return;
-    const fx = BED_LIE[0] + 0.5, fz = BED_LIE[2] - 16.5; // 얼굴 가운데 (x, z)
-    for (let x = -42; x <= -17; x += 2) for (let z = -13; z <= 14; z += 2) {
-      const dx = x + 1 - fx, dz = z + 1 - fz;
-      const inFace = Math.abs(dx) < 7.2 && Math.abs(dz) < 6.4;
-      if (inFace) continue;
-      const nearFace = Math.max(0, 1 - (Math.hypot(dx / 9, dz / 8) - 0.8) * 1.6);
-      const body = Math.abs(x + 1 - fx) < 10 && z + 1 > -2;
-      const base = body ? 22 : 8;
-      const top = base + (body ? 2.5 : 10 * clamp(nearFace) + 3) * g + rand(x * 31 + z * 7) * 1.2 * g;
-      const h0 = body ? 8 : 8;
-      const ht = lerp(h0, top, g);
-      if (ht <= h0 + 0.3 && !body) continue;
-      out.push([x, body ? 8 : 8, z, x + 2, ht, z + 2, (x + z) % 4 === 0 ? 0xe9f1f9 : 0xf8fbff]);
+    const g = inOut(seg(t, 13.8, 17.0)) * (1 - clamp((t - 18.48) / 0.05));
+    if (g <= 0.01) return;
+    const fx = BED_LIE[0] + 0.5, fz = BED_LIE[2] - 16.5, faceY = BED_LIE[1] + 6.6;
+    for (let x = -42; x <= -17; x += 2) for (let z = -14; z <= 14; z += 2) {
+      const cx = x + 1, cz = z + 1;
+      const dx = cx - fx, dz = cz - fz;
+      if (Math.abs(dx) < 7.6 && Math.abs(dz) < 6.8) continue; // 얼굴(머리 윗면)
+      const r = rand(x * 31 + z * 7);
+      let top;
+      if (cz > -3.5 && Math.abs(dx) < 9.5) top = faceY + 0.8 + 2.2 * Math.cos(dx / 9.5 * 1.4) + r; // 이불 위
+      else {
+        const near = clamp(1.25 - Math.hypot(dx / 11, dz / 10)); // 머리에 가까울수록 높게
+        top = 8 + 2 + near * (faceY - 10.6) + r * 1.4;
+      }
+      const ht = lerp(8, top, g);
+      if (ht < 8.4) continue;
+      out.push([x, 8, z, x + 2, ht, z + 2, PILE_COL[(Math.floor(r * 97)) % 4]]);
     }
   }
-  function snowFall(u, cam, out) {
-    const c = cam.target;
-    for (let i = 0; i < 150; i++) {
+  const out3 = (o, x0, y0, z0, x1, y1, z1, c) => o.push([x0, y0, z0, x1, y1, z1, c]);
+  function snowFall(u, cam, out, amount = 1) {
+    const c = cam.target, e = cam.eye;
+    for (let i = 0; i < 150 * amount; i++) {
       const sp = 6 + rand(i + 700) * 4;
       const y = 46 - frac(u * sp / 50 + rand(i + 701)) * 50;
       const x = c[0] - 70 + rand(i + 702) * 140 + Math.sin(u * 1.2 + i) * 1.5;
       const z = c[2] - 60 + rand(i + 703) * 110;
-      const s = 0.35 + rand(i + 704) * 0.3;
+      if (Math.hypot(x - e[0], y - e[1], z - e[2]) < 40) continue;
+      const s = 0.28 + rand(i + 704) * 0.22;
       out.push([x - s, y - s, z - s, x + s, y + s, z + s, 0xffffff]);
     }
   }
@@ -489,7 +559,7 @@
     px.text('다가오는 시험', 5, 49, 5, INK, { weight: 800 });
     g.strokeStyle = '#c9c4b8'; g.lineWidth = 0.8; g.setLineDash([2, 1.6]);
     g.strokeRect(4.5, 56.5, W - 9, 26); g.setLineDash([]);
-    px.icon('pawn', W / 2 - 6, 59, '#c9c4b8', 2);
+    px.icon('pawn', W / 2 - 3, 60, '#c9c4b8');
     px.text('다가오는 시험이', W / 2, 70, 5, '#8d939b', { align: 'center', weight: 700 });
     px.text('없어요', W / 2, 75.6, 5, '#8d939b', { align: 'center', weight: 700 });
     g.restore();
@@ -518,8 +588,8 @@
       this.night = R.mesh(buildMesh(WS.outside(false), { ao: 0.6, skip: (nx, ny, nz) => nz < 0 }));
       this.day = R.mesh(buildMesh(WS.outside(true), { ao: 0.6, skip: (nx, ny, nz) => nz < 0 }));
       this.field = R.mesh(buildMesh(WS.snowField(), { ao: 0.8, skip: (nx, ny, nz, x, y) => ny < 0 && y <= -1 }));
-      this.flag = R.mesh(buildMesh(WS.flag()));
       this.blanket = R.mesh(buildMesh(WS.blanket(), { ao: 0.8 }));
+      if (ED === 'new') this.board = R.mesh(buildMesh(WS.boardStage(), { ao: 0.8, skip: (nx, ny, nz, x, y) => ny < 0 && y <= -1 }));
       this.phone = R.mesh(buildMesh(global.Sets.phone()));
       const blob = new Vox(); blob.disc(0, 7.2, 0x000000);
       this.blob = R.mesh(buildMesh(blob, { noAO: true }));
@@ -532,15 +602,48 @@
       this.scrQuad = R.quad(6.4, 12, (48 * 10 - 0.5) / 512, (88 * 10 - 0.5) / 1024);
     },
     frame(t, st) {
-      if (t < SHOT.E) return this.frameRoom(t, st);
+      if (t < SHOT.E) return ED === 'up' ? this.frameRoom(t, st) : this.frameBoard(t, st);
       return this.frameTrack(t - SHOT.E, st);
+    },
+    frameBoard(t, st) {
+      this.mode = 'board';
+      const pose = poseBoard(t);
+      this.pose = pose;
+      const items = [{ mesh: this.board, m: M4.compose([0, 0, 0], [0, 0, 0], [2, 2, 2], [0, 0, 0]), shadow: false }];
+      items.push(...global.Pawn.items(this.P, pose));
+      const boxes = [];
+      const cam = camBoard(t, st.aspect, pose);
+      this.cam = cam;
+      // 다리: 눈이 내리고 칸마다 눈이 쌓인다
+      if (t >= SHOT.BR) {
+        snowFall(t - SHOT.BR, cam, boxes, clamp((t - SHOT.BR) / 0.8));
+        const g = inOut(seg(t, SHOT.BR + 0.3, SNOW_BR.cover));
+        for (let i = 0; i < TR.N; i++) for (let a = 0; a < 7; a++) for (let b = 0; b < 7; b++) {
+          const x = i * TR.SQ + a * 2, z = -7 + b * 2, r = rand(i * 97 + a * 7 + b);
+          const h = g * (0.5 + r * 0.9) - (r > 0.75 ? 0.4 : 0);
+          if (h <= 0.05) continue;
+          out3(boxes, x, 2, z, x + 2, 2 + h, z + 2, r > 0.5 ? 0xf7fbff : 0xe6eef7);
+        }
+      }
+      if (t > PROMO && t < SHOT.BR) sparkleBurst([pose.pos[0], 24, pose.pos[2]], (t - PROMO) % 1.0, boxes, 14);
+      const dyn = boxesToArray(boxes);
+      const glass = [{ mesh: this.blob, m: M4.compose([pose.pos[0], 2.03, pose.pos[2]], [0, 0, 0], [1, 0.05, 1], [0.5, 0, 0.5]), alpha: 0.28 * Math.max(0, 1 - (pose.pos[1] - 2) * 0.08), tint: [0, 0, 0], emit: 1 }];
+      const d = Math.hypot(cam.eye[0] - cam.target[0], cam.eye[1] - cam.target[1], cam.eye[2] - cam.target[2]);
+      const cold = inOut(seg(t, SHOT.BR, SHOT.BR + 1.5));
+      const bg = lerp3([0.1, 0.11, 0.15], [0.42, 0.5, 0.64], cold);
+      return {
+        cam, items, dyn, glass, planes: [], dynShadow: false, bg,
+        light: { dir: [-0.4, 1, 0.6], center: [pose.pos[0], 8, 0], radius: 55, shadow: !global.NO_SHADOW },
+        lightCol: lerp3([0.95, 0.84, 0.68], [0.88, 0.9, 0.97], cold), sky: lerp3([0.5, 0.52, 0.62], [0.62, 0.7, 0.86], cold), ground: [0.36, 0.31, 0.28],
+        fogCol: bg, fog: [d + 40, d + 160],
+      };
     },
     frameRoom(t, st) {
       const pose = poseRoom(t);
       this.pose = pose; this.mode = 'room';
       const dream = t >= DREAM.t0 && t < DREAM.t1;
       const tint = dream ? [0.8, 0.86, 1.04] : undefined;
-      if (dream) pose.tint = tint;
+      if (dream) pose.tint = t > 16.9 ? [0.97, 0.95, 0.98] : tint;
       const items = [{ mesh: this.room, m: M4.ident(), shadow: false, tint }];
       // 창밖: 꿈에서는 낮·밤이 휙휙
       const dayNow = dream && t > 13.5 && t < 16.4 && Math.floor((t - 13.5) / 0.32) % 2 === 0;
@@ -605,7 +708,6 @@
       const main = poseTrack(u);
       this.pose = main;
       const items = [{ mesh: this.field, m: M4.compose([0, 0, 0], [0, 0, 0], [2, 2, 2], [0, 0, 0]), shadow: false }];
-      items.push({ mesh: this.flag, m: M4.compose([sqX(7) + 18, 0, laneZ(2)], [0, -0.35, 0], [2, 2, 2], [0, 0, 0]) });
       items.push(...global.Pawn.items(this.P, main));
       this.otherPoses = OTHERS.map((o, i) => poseTrack(u, i));
       this.otherPoses.forEach((p, i) => items.push(...global.Pawn.items(this.others[i], p)));
@@ -701,23 +803,24 @@
       }
       if (t > 20.2 && t < SHOT.E) {
         const k = t - 20.2, pop = back(clamp(k / 0.25));
-        const bw = Math.round(86 * pop), bh = Math.round(30 * pop);
+        const bw = Math.round(112 * pop), bh = Math.round(36 * pop);
         if (bw > 8) {
           const cx = Math.max(bw / 2 + 6, Math.min(W - bw / 2 - 6, head[0] + 10)), cy = Math.max(bh / 2 + 34, head[1] - bh / 2 - 22);
           px.round(head[0] - 4, head[1] - 9, 6, 6, INK, 2); px.round(head[0] - 3, head[1] - 8, 4, 4, '#ffffff', 1);
           px.round(head[0] + 1, head[1] - 18, 8, 8, INK, 2); px.round(head[0] + 2, head[1] - 17, 6, 6, '#ffffff', 2);
           px.panel(Math.round(cx - bw / 2), Math.round(cy - bh / 2), bw, bh, { fill: '#ffffff', border: INK, shadow: 'rgba(0,0,0,.35)', r: 3 });
           if (pop > 0.9) {
-            const sq = 9, x0 = Math.round(cx - 4 * sq), y0 = Math.round(cy - sq / 2 + 3);
-            for (let i = 0; i < 8; i++) px.rect(x0 + i * sq, y0, sq, sq, i % 2 ? '#b9c7c5' : '#efeae0');
+            const sq = 12, x0 = Math.round(cx - 4 * sq), y0 = Math.round(cy - sq / 2 + 3);
+            for (let i = 0; i < 8; i++) px.rect(x0 + i * sq, y0, sq, sq, i % 2 ? '#7d8b8a' : '#efeae0');
             const step = Math.min(7, Math.floor(k / 0.16));
-            px.icon('pawn', x0 + step * sq + 1, y0 - 4, TEAL_TEXT);
-            px.icon('queen', x0 + 7 * sq + 1, y0 - 4, step >= 7 ? GOLD : '#c9c4b8');
+            px.icon('queen', x0 + 7 * sq + 3, y0 + 2, step >= 7 ? GOLD : '#c9c4b8');
+            px.icon('pawn', x0 + step * sq + 3, y0 + 2 - (Math.floor(k / 0.08) % 2), TEAL_TEXT);
           }
         }
       }
     }
     if (sc.mode === 'track') drawTrackHud(sc, t - SHOT.E, px, st, proj);
+    if (sc.mode === 'board') drawBoardHud(sc, t, px, st, proj);
 
     // 자막
     if (t < SHOT.END) {
@@ -739,7 +842,7 @@
       }
     }
     if (t >= SHOT.END) drawEnd(t, px, st);
-    if (t < SHOT.A) drawTitle(t, px);
+    if (t < 3.0) drawTitle(t, px); // 두 편 모두 제목 0~3초
     // E로 넘어갈 때 체스판 무늬로 닫혔다 열기
     if (ED === 'up' ? (t > SHOT.E - 0.4 && t < SHOT.E + 0.5) : (t > SHOT.E - 0.4 && t < SHOT.E + 0.5)) drawWipe(px, t - SHOT.E);
     drawTop(t, px, st);
@@ -778,7 +881,7 @@
         const age = u - (h + HOP_D);
         if (age < 0 || age > 0.9) return;
         const sq = start + i + 1;
-        if (isMain) {
+        if (isMain && age < 0.7) {
           // 칸마다 공부 시간이 쌓임
           const y = ht[1] - 18 - Math.round(age * 16);
           px.icon('clock', ht[0] + 16, y + 3, TEAL_TEXT);
@@ -799,15 +902,76 @@
         }
       });
     }
-    // 결승 깃발 '3월 1일'
-    if (u > 6.3) {
-      const k = back(clamp((u - 6.3) / 0.3));
-      const ft = proj([sqX(7) + 18 + 4, 30, laneZ(2)]);
-      const bw = Math.round(54 * k), bh = 17;
+    // 결승선 '3월 1일' (깃발 표시)
+    if (u > 6.4) {
+      const k = back(clamp((u - 6.4) / 0.3));
+      const ft = proj(FINISH);
+      const bw = Math.round(68 * k), bh = 18;
       if (bw > 6) {
-        px.panel(Math.round(ft[0] - bw / 2), ft[1] - bh - 4, bw, bh, { fill: PAPER, border: INK, shadow: 'rgba(0,0,0,.3)' });
-        if (k > 0.9) px.text('3월 1일', ft[0], ft[1] - bh - 1, 10, INK, { align: 'center' });
+        const bx = Math.round(Math.max(4, Math.min(W - bw - 4, ft[0] - bw / 2))), by = Math.min(px.h - 80, ft[1] + 4);
+        px.panel(bx, by, bw, bh, { fill: INK, border: TEAL, shadow: 'rgba(0,0,0,.3)' });
+        if (k > 0.9) { px.icon('flag', bx + 7, by + 6, TEAL); px.text('3월 1일', bx + 16, by + 3, 10, '#ffffff'); }
       }
+    }
+  }
+
+  function drawBoardHud(sc, t, px, st, proj) {
+    const W = px.w, H = px.h;
+    const head = proj(global.Pawn.headTop(sc.pose));
+    // 범위 카드 (N1·N3): 체크할 때마다 진도가 오르고 폰이 한 칸
+    const showRange = (t > SHOT.N1 + 0.3 && t < SHOT.N2 - 0.1) || (t > SHOT.N3 && t < PROMO + 0.1);
+    if (showRange) {
+      const done = CHECKS.filter((c) => t >= c).length;
+      const cw = Math.min(W - 16, 132), x = 8, y = 32, ch = 50;
+      px.panel(x, y, cw, ch, { fill: PAPER, border: INK, shadow: 'rgba(0,0,0,.35)' });
+      px.text('수학 범위', x + 8, y + 5, 10, INK);
+      px.text(Math.round((done / 7) * 100) + '%', x + cw - 8, y + 5, 10, TEAL_TEXT, { align: 'right' });
+      px.rect(x + 8, y + 19, cw - 16, 4, '#e4e2dc'); px.rect(x + 8, y + 19, Math.round((cw - 16) * done / 7), 4, TEAL);
+      const last = Math.max(0, done - 1), recent = done > 0 ? t - CHECKS[done - 1] : 9;
+      const name = RANGE[done > 0 ? last : 0];
+      const pop = done > 0 ? back(clamp(recent / 0.2)) : 0;
+      px.round(x + 8, y + 29, 12, 12, done > 0 ? TEAL : '#ffffff', 2);
+      if (done === 0) px.round(x + 9, y + 30, 10, 10, '#ffffff', 2);
+      if (done > 0 && pop > 0.5) px.icon('check', x + 10, y + 32, '#ffffff');
+      px.text(name, x + 26, y + 29, 10, done > 0 ? INK : MUTED, { weight: 700 });
+      if (done > 0 && recent < 0.6) px.sparkle(x + 14, y + 26, 2, GOLD);
+    }
+    // 타이머 카드 (N2)
+    if (t > SHOT.N2 + 0.2 && t < SHOT.N3 - 0.1) {
+      const k = clamp((t - TIMER.t0) / (TIMER.t1 - TIMER.t0));
+      const sec = Math.floor(inOut(k) * 7200);
+      const hh = Math.floor(sec / 3600), mm = Math.floor((sec % 3600) / 60), ss = sec % 60;
+      const cw = Math.min(W - 16, 150), x = Math.round((W - cw) / 2), y = 32, ch = 66;
+      px.panel(x, y, cw, ch, { fill: INK, border: TEAL, shadow: 'rgba(0,0,0,.35)' });
+      px.icon('clock', x + 9, y + 9, TEAL);
+      px.text('타이머', x + 18, y + 6, 10, '#ffffff');
+      px.text(`${hh}:${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`, x + cw / 2, y + 20, 18, '#ffffff', { align: 'center' });
+      // 오늘 공부 시간 막대 (과목 셋)
+      const bars = [['수학', 0.5, TEAL], ['영어', 0.3, '#ff9aa2'], ['국어', 0.2, GOLD]];
+      let bx = x + 9;
+      const full = cw - 18;
+      for (const [, f, c] of bars) { const w = Math.round(full * f * inOut(k)); if (w > 0) px.rect(bx, y + 46, w, 6, c); bx += w; }
+      px.rect(bx, y + 46, Math.max(0, x + 9 + full - bx), 6, '#3a3f47');
+      px.text('오늘 ' + (Math.round(inOut(k) * 20) / 10) + '시간', x + cw - 9, y + 53, 8, '#9aa0a8', { align: 'right', weight: 700 });
+    }
+    // 프로모션! 카드 (4.9와 같은 글귀)
+    if (t > PROMO && t < SHOT.BR) {
+      const k = back(clamp((t - PROMO) / 0.35));
+      const cw = Math.round(140 * k), ch = Math.round(64 * k);
+      if (cw > 10) {
+        const x = Math.round((W - cw) / 2), y = Math.max(34, Math.round(H * 0.12));
+        px.panel(x, y, cw, ch, { fill: PAPER, border: GOLD, shadow: 'rgba(0,0,0,.4)', sy: 3 });
+        if (k > 0.9) {
+          px.icon('queen', x + cw / 2 - 9, y + 7, GOLD, 3);
+          px.text('프로모션!', x + cw / 2, y + 32, 16, INK, { align: 'center' });
+          px.text('수학 범위 100%', x + cw / 2, y + 50, 9, MUTED, { align: 'center', weight: 700 });
+        }
+      }
+    }
+    // 다리: 오들오들 '부르르'
+    if (t > 17.5 && t < 18.4) {
+      const wob = Math.round(Math.sin(t * 40) * 1.5);
+      px.text('부르르', Math.min(W - 56, head[0] + 14) + wob, Math.max(30, head[1] - 20), 13, '#ffffff', { outline: INK });
     }
   }
 
@@ -933,6 +1097,14 @@
       q.push({ t: 18.45, s: 'whoosh' }, { t: 18.5, s: 'poof' }, { t: 19.3, s: 'thud' });
       q.push({ t: 19.65, s: 'whoosh' }, { t: 19.7, s: 'idea' });
       for (let i = 0; i < 8; i++) q.push({ t: 20.2 + i * 0.16, s: 'blip', f: 520 + i * 60 });
+    }
+    if (ED === 'new') {
+      CHECKS.forEach((c) => q.push({ t: c, s: 'tap' }, { t: c + 0.05, s: 'correct' }));
+      NEW_HOPS.forEach((h) => q.push({ t: h, s: 'hop' }, { t: h + HOP_D, s: 'thud' }));
+      for (let tt = TIMER.t0; tt < TIMER.t1; tt += 0.25) q.push({ t: tt, s: 'tick' });
+      q.push({ t: TIMER.t1, s: 'jingleS' });
+      q.push({ t: PROMO, s: 'rank', n: 79 }, { t: PROMO + 0.25, s: 'jingle' });
+      q.push({ t: SHOT.BR, s: 'wind', dur: 3, vol: 0.06 }, { t: 17.5, s: 'grr' }, { t: 18.45, s: 'swipe' }, { t: 19.25, s: 'jingleS' });
     }
     // E·F (두 편 같음)
     q.push({ t: E0 - 0.4, s: 'wipe' }, { t: E0, s: 'wind', dur: DUR - E0, vol: 0.04 });

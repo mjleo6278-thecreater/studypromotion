@@ -133,6 +133,8 @@
         v.set(x, 0, z, rim ? W.sqRim : (i + k) % 2 ? W.sqDark : W.sqLight);
       }
     }
+    // 결승선: 8번째 칸 바로 뒤, 모든 줄을 가로지르는 청록·흰 체크 띠 (세계 x 112~118)
+    for (let x = N * sq; x < N * sq + 3; x++) for (let z = -(L - 1) * lane - sq / 2 - 1; z <= sq / 2; z++) v.set(x, 0, z, (x + z) % 2 ? W.flag : W.snow);
     // 길 사이 눈 둔덕
     for (let k = 0; k < L - 1; k++) for (let x = -3; x < N * sq + 3; x += 5) {
       const zc = Math.floor(-k * lane - lane / 2), h = (x + k * 3) % 3 === 0 ? 1 : 0;
@@ -147,6 +149,22 @@
         for (let dy = 0; dy < 2; dy++) v.disc(y + dy, r - dy * 0.5, dy === 0 && k > 0 ? W.snow : (k + dy) % 2 ? W.pine : W.pineD, tx, tz);
       }
       v.set(tx, 8, tz, W.snow);
+    }
+    return v;
+  }
+  // '기본 + 겨울' 편 무대: 책상 위 체스 길 한 줄 (반 해상도, 체스 길과 같은 칸 크기)
+  const BOARD_COL = { light: 0xefeae0, dark: 0x86979a, rim: 0x5f6c70, desk: 0xa06d48, deskAlt: 0x96653f, deskGap: 0x7e5434 };
+  function boardStage() {
+    const v = new Vox({ jitter: 0.05 });
+    const S = TRACK.SCALE, sq = TRACK.SQ / S, N = TRACK.N;
+    for (let x = -16; x <= N * sq + 16; x++) for (let z = -22; z <= 14; z++) {
+      const row = Math.floor((z + 22) / 3), gap = (z + 22) % 3 === 0 || (x + row * 7) % 19 === 0;
+      v.set(x, -1, z, gap ? BOARD_COL.deskGap : row % 2 ? BOARD_COL.deskAlt : BOARD_COL.desk);
+    }
+    for (let i = 0; i < N; i++) for (let a = 0; a < sq; a++) for (let b = -sq / 2 + 0.5; b < sq / 2; b++) {
+      const x = i * sq + a, z = Math.floor(b);
+      const rim = a === 0 || a === sq - 1 || b === -sq / 2 + 0.5 || b === sq / 2 - 0.5;
+      v.set(x, 0, z, rim ? BOARD_COL.rim : i % 2 ? BOARD_COL.dark : BOARD_COL.light);
     }
     return v;
   }
@@ -169,5 +187,5 @@
     return v;
   }
 
-  global.WinterSets = { W, ROOM, BED, WINDOW, CAL, DESK, TRACK, room, roomSkip, outside, snowField, flag, blanket };
+  global.WinterSets = { W, ROOM, BED, WINDOW, CAL, DESK, TRACK, room, roomSkip, outside, snowField, boardStage, flag, blanket };
 })(typeof window !== 'undefined' ? window : globalThis);
