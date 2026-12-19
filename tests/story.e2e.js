@@ -55,7 +55,7 @@ const SHOTS = process.env.SHOTS;
   const hit = (f, id) => f.click(`.hit[data-id="${id}"]`);
   // 업데이트 소식의 ‘업데이트 이야기 보기’: 4.5.1·4.6이 나온 뒤로는 4.5 탭을 골라야 보인다
   const tapStory = async (page) => {
-    if (!(await page.isVisible('[data-story="shower-1"]'))) await page.click('#ver-tabs [data-ver-tab="4.5"]');
+    if (!(await page.isVisible('[data-story="shower-1"]'))) { await page.click('#ver-tabs [data-ver-major="4"]'); await page.click('#ver-tabs [data-ver-tab="4.5"]'); } // 5.0부터는 큰 버전 4 탭을 먼저
     await page.click('[data-story="shower-1"]');
   };
 
@@ -70,6 +70,7 @@ const SHOTS = process.env.SHOTS;
     assert(!(await page.$('.story')), '새로 설치 뒤 다시 열어도 안 뜸');
     // 업데이트 소식 4.5 칸의 단추로는 볼 수 있다
     await page.evaluate(() => App.go('about'));
+    await page.click('#ver-tabs [data-ver-major="4"]'); // 5.0부터는 큰 버전 4 탭을 먼저 골라야 4.x 칩이 보인다
     await page.click('#ver-tabs [data-ver-tab="4.5"]'); // 4.5.1·4.6이 나온 뒤로는 4.5 탭을 골라야 보인다
     await page.waitForSelector('[data-ver="4.5"] .ver-story:not([hidden]) [data-story="shower-1"]');
     assert(true, '업데이트 소식 4.5 칸에 업데이트 이야기 보기 단추');
