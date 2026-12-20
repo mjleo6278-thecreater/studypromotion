@@ -41,7 +41,7 @@ function seed(settings) {
     sessions.push({ id: 'a' + i++, subjectId: ['s2', 's3', 's1'][d % 3], minutes: 180 + (d % 4) * 30, endedAt: day + (14 * 60 + 200) * 60000 });
     if (d % 4 === 0) sessions.push({ id: 'a' + i++, subjectId: 's1', minutes: 60, endedAt: day + 20 * 3600000, manual: true });
   }
-  // 시즌 첫 주(12/28~12/31)에도 조금
+  // 시즌 첫 주(12/20~)에도 조금
   sessions.push({ id: 'z1', subjectId: 's2', minutes: 120, endedAt: Date.parse('2026-12-29T22:00:00+09:00'), kind: 'stopwatch' });
   return {
     subjects: [{ id: 's1', name: '수학', color: '#3d96e0' }, { id: 's2', name: '영어', color: '#45a865' }, { id: 's3', name: '스페인어', color: '#e05a4f' }],
@@ -49,7 +49,7 @@ function seed(settings) {
     settings: Object.assign({ dailyGoalMin: 240 }, settings || {}),
   };
 }
-const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026-12-28T00:00:00+09:00') && (!only || only(s))).reduce((a, s) => a + s.minutes, 0);
+const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026-12-20T00:00:00+09:00') && (!only || only(s))).reduce((a, s) => a + s.minutes, 0);
 
 (async () => {
   await new Promise((r) => server.listen(0, r));
@@ -191,7 +191,7 @@ const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026
   await page.context().close();
 
   // 시작 화면: 눈 + 목도리 (자동화 브라우저는 ?splash일 때만 보임)
-  page = await newPage(seed(), '2026-12-28T08:00:00+09:00');
+  page = await newPage(seed(), '2026-12-20T08:00:00+09:00');
   await page.goto(base + '?splash#home');
   await page.waitForTimeout(1400);
   assert(await page.$eval('.sp-snow', (e) => getComputedStyle(e).display === 'block') && await page.$eval('.sp-pawn .scarf', (e) => getComputedStyle(e).display !== 'none'), '시작 화면: 눈 내림 + 폰 목도리');

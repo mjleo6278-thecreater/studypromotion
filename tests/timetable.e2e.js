@@ -309,7 +309,7 @@ const SW = 'studypromotion.stopwatch';
   assert(/버전 5\.0/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '5.0' && /버전 5\.0 · 2026년 12월 19일 업데이트/.test(sh[0].when) && /겨울 시즌/.test(await page.textContent('#about-news .ver:not([hidden])')), '5.0 소식: 겨울방학 모드·겨울 시즌 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '5.0' && /버전 5\.0 · 2026년 12월 20일 업데이트/.test(sh[0].when) && /겨울 시즌/.test(await page.textContent('#about-news .ver:not([hidden])')), '5.0 소식: 겨울방학 모드·겨울 시즌 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-major="4"]'); // 5.0이 최신이라 처음엔 큰 버전 5가 골라져 있음 → 4.x 칩은 버전 4 탭에서
   await page.tap('#ver-tabs [data-ver-tab="4.8"]');
   sh = await shown();

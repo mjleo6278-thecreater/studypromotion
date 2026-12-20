@@ -13,7 +13,7 @@
  * 저장은 벽 튕기기 순위처럼 하나뿐인 작은 저장소(Counter, 이름 SEASON_STORE)에 목록 하나로 둔다.
  */
 // 시즌 날짜: 앱(js/winter.js SEASON)과 같아야 한다
-export const SEASON = { id: 'w2027', start: '2026-12-28', end: '2027-03-01' };
+export const SEASON = { id: 'w2027', start: '2026-12-20', end: '2027-03-01' };
 export const SEASON_STORE = 'season:' + SEASON.id;
 export const SEASON_TOP = 30;     // 앱에 보여 주는 줄 수
 export const SEASON_KEEP = 2000;  // 남겨 두는 사람 수 (한 줄 70바이트쯤 → 140KB)

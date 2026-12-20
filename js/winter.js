@@ -15,7 +15,7 @@
   const Stats = root.Stats || (typeof require !== 'undefined' ? require('./stats.js') : null);
 
   // 시즌 날짜: 서버(worker/src/season.js SEASON)와 같아야 한다. start는 5.0을 배포하는 날로 맞춘다
-  const SEASON = { id: 'w2027', name: '겨울 시즌', start: '2026-12-28', end: '2027-03-01' };
+  const SEASON = { id: 'w2027', name: '겨울 시즌', start: '2026-12-20', end: '2027-03-01' };
   // 추천 방학 기간: 대일외고 2026학년도 겨울방학 (2026-12-19 사용자가 학사 일정으로 알려 줌). 방학식 12/31, 개학 3/2
   const SCHOOL = {
     name: '대일외고', start: '2027-01-01', end: '2027-03-01',
