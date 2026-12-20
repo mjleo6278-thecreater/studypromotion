@@ -183,3 +183,21 @@ test('보이는 때: 12월 31일 ~ 1월 31일은 홈, 그 뒤엔 통계 탭에�
   assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 1, 1, 2).getTime()), { year: 2026, home: true });
   assert.deepStrictEqual(RecapCore.yearWindow(at(12, 31, 2)), { year: 2025, home: false });
 });
+
+test('세컨드: 연말 리캡을 물으면 사용설명서의 그 칸을 붙여요', () => {
+  const AI = require('../js/aicore.js');
+  const manual = {
+    tabs: ['홈', '통계'], version: '5.1',
+    sections: [
+      { title: '홈', text: '오늘 공부한 시간을 보여 줘요.' },
+      { title: '연말 리캡 ‘나의 기보’', text: '- 언제: 12월 31일부터 1월 31일까지 홈 맨 위에 칸이 생겨요.' },
+      { title: '겨울방학 모드·겨울 시즌', text: '- 방학 날짜 넣기' },
+    ],
+    tips: '', news: { ver: '5.1', date: '2026년 12월 31일', text: '' },
+  };
+  for (const q of ['연말 리캡은 어디서 봐?', '나의 기보 다시 보는 법 알려줘', '올해의 말은 어떻게 정해져?']) {
+    assert.ok(AI.aboutApp(q), q);
+    const heads = AI.appInfo(q, manual).split('\n').filter((l) => l.startsWith('## ')).map((l) => l.slice(3));
+    assert.ok(heads.includes('연말 리캡 ‘나의 기보’'), q + ' → ' + heads.join(','));
+  }
+});
