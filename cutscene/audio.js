@@ -76,6 +76,49 @@
       tone(c, o, t + 0.36, 'triangle', NOTE(64), null, 0.6, 0.04); tone(c, o, t + 0.36, 'triangle', NOTE(67), null, 0.6, 0.04);
     },
     hop(c, o, t) { tone(c, o, t, 'square', 300, 600, 0.07, 0.035); },
+    // ----- 겨울 이야기 (#2) -----
+    wind(c, o, t, p) { // 창밖 바람 (길게, 낮게)
+      const dur = p.dur || 6;
+      const s = c.createBufferSource(); s.buffer = noise(c); s.loop = true;
+      const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.7;
+      bp.frequency.setValueAtTime(380, t);
+      for (let k = 1; k * 1.7 < dur; k++) bp.frequency.linearRampToValueAtTime(k % 2 ? 620 : 340, t + k * 1.7);
+      const g = c.createGain();
+      const v = p.vol || 0.05;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.8);
+      g.gain.setValueAtTime(v, t + Math.max(0.9, dur - 0.8));
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+      s.connect(bp).connect(g).connect(o); s.start(t); s.stop(t + dur + 0.05);
+    },
+    marker(c, o, t, p) { // 펜으로 동그라미 (사각사각)
+      const d = p.dur || 1;
+      for (let k = 0; k < d; k += 0.11) hiss(c, o, t + k, 0.09, 0.035, 'bandpass', 3800, 2600, 4, 0.01);
+    },
+    jingleS(c, o, t) { // 신남: 짧게 올라가는 종소리
+      [[79, 0], [84, 0.1], [88, 0.2], [91, 0.3]].forEach(([n, s]) => { tone(c, o, t + s, 'sine', NOTE(n), null, 0.35, 0.05, 0.003); tone(c, o, t + s, 'triangle', NOTE(n + 12), null, 0.12, 0.015, 0.002); });
+    },
+    thud(c, o, t) { tone(c, o, t, 'sine', 150, 60, 0.14, 0.12); hiss(c, o, t, 0.08, 0.05, 'lowpass', 700, 200, 1, 0.003); },
+    swipe(c, o, t) { hiss(c, o, t, 0.35, 0.05, 'bandpass', 1800, 900, 2, 0.04); },
+    blank(c, o, t) { tone(c, o, t, 'triangle', NOTE(64), NOTE(60), 0.5, 0.05, 0.02); tone(c, o, t + 0.45, 'triangle', NOTE(59), NOTE(55), 0.6, 0.05, 0.02); },
+    dreamIn(c, o, t) { [72, 76, 79, 83, 86].forEach((n, i) => tone(c, o, t + i * 0.07, 'sine', NOTE(n), null, 0.6, 0.035, 0.01)); },
+    tick(c, o, t) { tone(c, o, t, 'square', 2400, 2000, 0.015, 0.03, 0.001); },
+    stamp(c, o, t) { tone(c, o, t, 'sine', 120, 70, 0.18, 0.14); hiss(c, o, t, 0.1, 0.08, 'lowpass', 1200, 300, 1, 0.002); },
+    shock(c, o, t) { tone(c, o, t, 'sawtooth', NOTE(70), NOTE(58), 0.3, 0.05, 0.005); tone(c, o, t, 'square', NOTE(77), NOTE(65), 0.3, 0.03, 0.005); },
+    poof(c, o, t) { hiss(c, o, t, 0.4, 0.09, 'bandpass', 600, 2000, 1, 0.01); },
+    crunch(c, o, t, p) { // 눈 밟는 소리
+      const v = (p.v || 1) * 0.07;
+      hiss(c, o, t, 0.07, v, 'bandpass', 1500, 900, 2.5, 0.002); hiss(c, o, t + 0.04, 0.06, v * 0.7, 'bandpass', 2400, 1500, 3, 0.002);
+    },
+    rank(c, o, t, p) { // 승급: 한 단씩 높아지는 세 음
+      const n = p.n || 72;
+      [0, 4, 7, 12].forEach((d, i) => { tone(c, o, t + i * 0.06, 'square', NOTE(n + d), null, 0.12, 0.04); tone(c, o, t + i * 0.06, 'sine', NOTE(n + d + 12), null, 0.25, 0.03, 0.003); });
+    },
+    winter(c, o, t) { // 끝 화면 겨울 가락 (새로 지은 짧은 가락)
+      const mel = [[76, 0, 0.16], [79, 0.16, 0.16], [81, 0.32, 0.16], [83, 0.48, 0.32], [81, 0.8, 0.16], [88, 0.96, 0.6]];
+      for (const [n, s, d] of mel) { tone(c, o, t + s, 'sine', NOTE(n), null, d + 0.25, 0.06, 0.003); tone(c, o, t + s, 'triangle', NOTE(n + 12), null, d * 0.6, 0.02, 0.002); }
+      for (const [n, s] of [[64, 0], [67, 0.48], [69, 0.96]]) tone(c, o, t + s, 'triangle', NOTE(n - 12), null, 0.5, 0.05, 0.01);
+    },
   };
 
   class Sfx {

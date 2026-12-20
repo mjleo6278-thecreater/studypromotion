@@ -4,7 +4,7 @@
  *   앱이 새로고침된다(쓰는 중이면 '새 버전' 안내 띠). 그래서 배포할 때마다 CACHE 버전을 꼭 올린다.
  *   (tools/build.js가 배포본의 CACHE 이름 끝에 파일 내용 해시를 붙여, 깜빡해도 새 파일이 전달되게 한다.)
  */
-const CACHE = 'studypromotion-v95';
+const CACHE = 'studypromotion-v96';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/srs.js',
   './js/voicecore.js',
   './js/stats.js',
+  './js/winter.js',
   './js/schedule.js',
   './js/store.js',
   './js/features.js',
@@ -43,6 +44,8 @@ const ASSETS = [
   './js/group.js',
   './js/groupchat.js',
   './js/chatattach.js',
+  './js/season.js',
+  './js/ot.js',
   './js/story.js',
   // 업데이트 이야기(컷씬). 목록은 cutscene/index.html의 스크립트와 같아야 한다 (tools/build.js가 확인)
   './cutscene/index.html',
@@ -54,6 +57,10 @@ const ASSETS = [
   './cutscene/audio.js',
   './cutscene/shower.js',
   './cutscene/player.js',
+  // 업데이트 이야기 #2 (5.0 겨울). ?ed=new는 새로 설치한 사람용 '기본 + 겨울' 편 (같은 파일)
+  './cutscene/winter.html',
+  './cutscene/winter-sets.js',
+  './cutscene/winter.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './icons/maskable-512.png',

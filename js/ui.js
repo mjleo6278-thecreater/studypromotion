@@ -247,6 +247,14 @@
     const wd = WD[new Date(p.y, p.m, p.d).getDay()];
     return (p.y !== new Date().getFullYear() ? p.y + '년 ' : '') + (p.m + 1) + '월 ' + p.d + '일 (' + wd + ')';
   }
+  // data-short 날짜 칸: '1월 1일(금)' 꼴 (홈·추천 상자와 같게). 1년쯤 떨어진 날만 연도를 붙인다 (방학 준비 js/ot.js)
+  function shortLabel(v) {
+    const p = parseKey(v);
+    if (!p) return '';
+    const dt = new Date(p.y, p.m, p.d);
+    const far = Math.abs(dt - Date.now()) > 300 * 864e5;
+    return (far ? p.y + '년 ' : '') + (p.m + 1) + '월 ' + p.d + '일(' + WD[dt.getDay()] + ')';
+  }
   const inputValue = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value');
   const calIcon = '<svg class="sel-chev" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.5" y="3.5" width="11" height="10" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M2.5 6.8h11M5.5 2v3M10.5 2v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
 
@@ -262,7 +270,7 @@
     if (!btn) return;
     const v = inputValue.get.call(input);
     const ph = input.getAttribute('placeholder') || (labelText(input) ? '날짜 고르기' : (input.getAttribute('aria-label') || '날짜'));
-    btn.innerHTML = v ? `<span class="sel-label">${esc(dateLabel(v))}</span>${calIcon}` : `<span class="sel-label ph">${esc(ph)}</span>${calIcon}`;
+    btn.innerHTML = v ? `<span class="sel-label">${esc(input.hasAttribute('data-short') ? shortLabel(v) : dateLabel(v))}</span>${calIcon}` : `<span class="sel-label ph">${esc(ph)}</span>${calIcon}`;
     btn.disabled = input.disabled;
     btn.hidden = input.hidden;
   }

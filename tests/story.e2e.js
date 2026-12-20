@@ -1,6 +1,7 @@
 // 업데이트 이야기(컷씬)를 앱에 넣은 것 (js/story.js + cutscene/?embed): 배포본(dist/web)을 띄워 끝까지 눌러 본다
-//  - 업데이트한 사람: 처음 열 때 한 번 저절로 → 닫기 → 다시 열어도 안 뜸
-//  - 새로 설치한 사람: 저절로 안 뜸, 업데이트 소식 4.5 칸의 단추로 봄
+//  - 업데이트한 사람: 처음 열 때 한 번 저절로 (여러 버전을 건너뛰면 가장 새 이야기 하나만, 5.0부터 #2 겨울) → 닫기 → 다시 열어도 안 뜸
+//  - 새로 설치한 사람: 업데이트 이야기는 저절로 안 뜸, 업데이트 소식 4.5·5.0 칸의 단추로 봄
+//    (새로 설치한 분 편 '기본 + 겨울'과 끝 화면 '방학 준비 시작'은 tests/ot.e2e.js)
 //  - 끝 화면 '말로 복습 해 보기' → 덱 열고 말로 복습 시작 창 / 말로 복습을 끈 사람은 단추 없음
 //  - 뒤로 가기·Esc로 닫힘, 오프라인에서도 열림, 한 파일 버전에서는 단추가 숨음
 // 실행: node tests/story.e2e.js   (SHOTS=폴더 를 주면 폰 화면을 찍어 둔다)
@@ -34,6 +35,7 @@ const SHOTS = process.env.SHOTS;
     const page = await ctx.newPage();
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error') errors.push('console: ' + m.text()); });
+    await page.clock.setFixedTime(new Date('2026-12-30T20:00:00+09:00')); // 겨울 시즌 중 (이야기 #2를 저절로 띄우는 때)
     await page.addInitScript((prev) => {
       try {
         localStorage.setItem('studypromotion.welcomeClosed', '1');
@@ -55,7 +57,7 @@ const SHOTS = process.env.SHOTS;
   const hit = (f, id) => f.click(`.hit[data-id="${id}"]`);
   // 업데이트 소식의 ‘업데이트 이야기 보기’: 4.5.1·4.6이 나온 뒤로는 4.5 탭을 골라야 보인다
   const tapStory = async (page) => {
-    if (!(await page.isVisible('[data-story="shower-1"]'))) await page.click('#ver-tabs [data-ver-tab="4.5"]');
+    if (!(await page.isVisible('[data-story="shower-1"]'))) { await page.click('#ver-tabs [data-ver-major="4"]'); await page.click('#ver-tabs [data-ver-tab="4.5"]'); } // 5.0부터는 큰 버전 4 탭을 먼저
     await page.click('[data-story="shower-1"]');
   };
 
@@ -64,12 +66,13 @@ const SHOTS = process.env.SHOTS;
     const { ctx, page } = await open();
     await page.waitForTimeout(2500);
     assert(!(await page.$('.story')), '새로 설치: 이야기가 저절로 뜨지 않음');
-    assert((await page.evaluate(() => Story.seen())).includes('shower-1'), '새로 설치: 본 것으로 적어 둠 (다음에 열어도 안 뜸)');
+    assert((await page.evaluate(() => Story.seen())).filter((id) => id === 'shower-1' || id === 'winter-2').length === 2, '새로 설치: 업데이트 이야기들을 본 것으로 적어 둠 (다음에 열어도 안 뜸)');
     await page.reload();
     await page.waitForTimeout(2000);
     assert(!(await page.$('.story')), '새로 설치 뒤 다시 열어도 안 뜸');
     // 업데이트 소식 4.5 칸의 단추로는 볼 수 있다
     await page.evaluate(() => App.go('about'));
+    await page.click('#ver-tabs [data-ver-major="4"]'); // 5.0부터는 큰 버전 4 탭을 먼저 골라야 4.x 칩이 보인다
     await page.click('#ver-tabs [data-ver-tab="4.5"]'); // 4.5.1·4.6이 나온 뒤로는 4.5 탭을 골라야 보인다
     await page.waitForSelector('[data-ver="4.5"] .ver-story:not([hidden]) [data-story="shower-1"]');
     assert(true, '업데이트 소식 4.5 칸에 업데이트 이야기 보기 단추');
@@ -80,7 +83,7 @@ const SHOTS = process.env.SHOTS;
       const sec = document.querySelector('[data-ver="4.5"]'), btn = sec.querySelector('.ver-story'), list = sec.querySelector('ul.news');
       return { with: chips.filter((c) => c.querySelector('.ver-play')).map((c) => c.dataset.verTab), label: chips.find((c) => c.dataset.verTab === '4.5').getAttribute('aria-label'), above: !!(btn.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING) };
     });
-    assert(mark.with.join() === '4.5', '이야기가 있는 4.5 칩에만 재생 표시 ' + mark.with.join());
+    assert(mark.with.slice().sort().join() === '4.5,5.0', '이야기가 있는 4.5·5.0 칩에만 재생 표시 ' + mark.with.join());
     assert(/업데이트 이야기 있음/.test(mark.label), '4.5 칩 읽어 주기에 이야기 있음');
     assert(mark.above, '업데이트 이야기 단추가 4.5 소식 목록보다 위');
     await page.evaluate(() => document.querySelector('#news-panel').scrollIntoView({ block: 'start' }));
@@ -88,11 +91,12 @@ const SHOTS = process.env.SHOTS;
     await ctx.close();
   }
 
-  // 2) 업데이트한 사람(4.4.1 → 4.5, 건너뛰고 4.6으로 와도): 처음 열 때 한 번
+  // 2) 업데이트한 사람(4.4.1 → 4.5, 건너뛰고 4.6으로 와도): 처음 열 때 한 번. 여러 이야기를 건너뛰었으면 가장 새 것(5.0 #2) 하나만
   {
     const { ctx, page } = await open({ prev: '4.4.1' });
     const f = await frameOf(page);
-    assert(/[?&]embed\b/.test(f.url()) && !/try=0/.test(f.url()), '업데이트하고 처음 열면 이야기가 화면 전체로 뜸 (' + f.url().replace(base, '') + ')');
+    assert(/cutscene\/winter\.html\?embed\b/.test(f.url()) && !/try=0/.test(f.url()), '업데이트하고 처음 열면 가장 새 이야기(#2)가 화면 전체로 뜸 (' + f.url().replace(base, '') + ')');
+    assert((await page.evaluate(() => Story.seen())).includes('shower-1'), '건너뛴 4.5 이야기는 본 것으로 (한 번에 하나만)');
     const st = await f.evaluate(() => window.Cutscene.state());
     assert(st.buttons.includes('close') && st.buttons.includes('sound') && !st.buttons.includes('skip') && !st.playing, '시작 전: 소리 · 닫기 단추, 재생은 누를 때까지 기다림');
     assert(await page.evaluate(() => document.querySelector('meta[name=theme-color]').content) === '#16181d', '폰 상단 바도 무대 색');
@@ -103,8 +107,8 @@ const SHOTS = process.env.SHOTS;
     await f.waitForFunction(() => window.Cutscene.state().playing);
     assert((await f.evaluate(() => window.Cutscene.state().buttons)).includes('skip'), '재생 중에는 건너뛰기');
     await hit(f, 'skip');
-    await f.waitForFunction(() => { const b = window.Cutscene.state().buttons; return b.includes('try') && b.includes('replay') && b.includes('close'); }, null, { timeout: 5000 });
-    assert(true, '끝 화면: 말로 복습 해 보기 · 다시 보기 · 닫기');
+    await f.waitForFunction(() => { const b = window.Cutscene.state().buttons; return b.includes('ot') && b.includes('replay') && b.includes('close'); }, null, { timeout: 5000 });
+    assert(true, '끝 화면: 방학 준비 시작 · 다시 보기 · 닫기');
     await page.waitForTimeout(600);
     await shot(page, 'app-story-end.png');
     // 단추가 손가락 크기(44px 이상)이고 서로 겹치지 않음
@@ -125,7 +129,7 @@ const SHOTS = process.env.SHOTS;
   if (await (async () => { const { ctx, page } = await open(); const v = await page.evaluate(() => App.version); await ctx.close(); return v !== '4.5'; })()) {
     const { ctx, page } = await open({ prev: '4.5' });
     await page.waitForTimeout(2500);
-    assert(!(await page.$('.story')), '4.5에서 열어 본 사람은 새 버전에서 다시 뜨지 않음');
+    assert(!(await page.$('.story iframe[src^="cutscene/index.html"]')), '4.5에서 열어 본 사람은 새 버전에서 4.5 이야기가 다시 뜨지 않음');
     await ctx.close();
   }
 
@@ -179,7 +183,7 @@ const SHOTS = process.env.SHOTS;
     await page.reload();
     await page.waitForFunction(() => !!navigator.serviceWorker.controller);
     const cached = await page.evaluate(async () => { const keys = await caches.keys(); const c = await caches.open(keys.find((k) => /^studypromotion-v/.test(k))); return (await c.keys()).map((r) => new URL(r.url).pathname).filter((p) => p.includes('/cutscene/')); });
-    assert(cached.length === 9, '서비스 워커가 컷씬 파일 9개를 저장 ' + JSON.stringify(cached));
+    assert(cached.length === 12, '서비스 워커가 컷씬 파일 12개(#1 9개 + #2 겨울 3개)를 저장 ' + JSON.stringify(cached));
     await ctx.setOffline(true);
     await page.reload();
     await page.waitForFunction(() => window.App && window.Story);
@@ -200,7 +204,7 @@ const SHOTS = process.env.SHOTS;
     await page.waitForTimeout(2500);
     const shown = !!(await page.$('.story'));
     assert(!shown, '타이머 도는 중에는 업데이트 이야기를 띄우지 않음');
-    assert(!(await page.evaluate(() => Story.seen())).includes('shower-1'), '못 보여 준 것은 본 것으로 치지 않음');
+    assert(!(await page.evaluate(() => Story.seen())).includes('winter-2'), '못 보여 준 것은 본 것으로 치지 않음');
     await ctx.close();
   }
 

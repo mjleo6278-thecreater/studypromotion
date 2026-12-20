@@ -70,7 +70,9 @@
       return o;
     });
     const tasks = (st.tasks || []).filter((t) => t && t.due && inRange(t.due));
-    const goal = Math.round(+((st.settings || {}).dailyGoalMin) || 0);
+    // 그날 하루 목표 (겨울방학이면 방학·등교일 목표, js/winter.js). 한 주 카드는 평소 목표
+    const W = root.Winter;
+    const goal = Math.round(span !== 'w' && W && W.goalFor ? W.goalFor(st.settings || {}, from) : +((st.settings || {}).dailyGoalMin) || 0);
     const r = { sp: span === 'w' ? 'w' : 'd', d: from };
     if (span === 'w') r.e = to;
     return Object.assign(r, {

@@ -14,14 +14,15 @@
 
   // 몸: 칸 좌표 x,z는 -3..2 (가운데가 0), y는 0부터
   //  y0 받침 6×6(모서리 깎음) · y1 4×4 · y2~3 목 2×2 · y4 청록 목도리 6×6(모서리 깎음)
-  function bodyVox() {
+  function bodyVox(scarf) {
     const v = new Vox({ jitter: 0.03 });
+    const sc = scarf || [C.teal, C.tealDark];
     const corner = (x, z, n) => (x === -n || x === n - 1) && (z === -n || z === n - 1);
     for (let x = -3; x <= 2; x++) for (let z = -3; z <= 2; z++) if (!corner(x, z, 3)) v.set(x, 0, z, C.base);
     v.box(-2, 1, -2, 1, 1, 1, C.ivory);
     v.box(-1, 2, -1, 0, 3, 0, C.ivory);
     // 목도리는 머리만큼 넓게 (머리 밑으로 청록 띠가 보이게)
-    for (let x = -3; x <= 2; x++) for (let z = -3; z <= 2; z++) if (!corner(x, z, 3)) v.set(x, 4, z, (x + z + 6) % 3 ? C.teal : C.tealDark);
+    for (let x = -3; x <= 2; x++) for (let z = -3; z <= 2; z++) if (!corner(x, z, 3)) v.set(x, 4, z, (x + z + 6) % 3 ? sc[0] : sc[1]);
     return v;
   }
   const BODY_TOP = 5; // 칸
@@ -50,6 +51,7 @@
     happy: [[-4, 1, K], [-3, 1, K], [2, 1, K], [3, 1, K]],
     squeeze: [[-4, 1, K], [-3, 0, K], [3, 1, K], [2, 0, K]], // 바깥이 높고 안쪽이 낮은 \ /
     worried: [[-4, 0, K], [3, 0, K]], // 멍: 콩알
+    wide: [...sq(-4, -1), ...sq(2, -1), [-4, 1, W], [-3, 1, K], [2, 1, W], [3, 1, K], [-4, 2, K], [-3, 2, K], [2, 2, K], [3, 2, K]], // 놀람: 세로로 큰 눈 + 반짝
   };
   const M = C.mouth;
   const MOUTHS = {
@@ -76,9 +78,57 @@
     return new Float32Array(boxesToArray([[0, 0, 0, 0.5, 0.5, 0.4, C.sweat], [0, 0.5, 0, 0.5, 0.9, 0.4, 0xd6f3ff]]));
   }
 
-  function create(R) {
+
+  // 시즌 등급 머리 장식 (2026-12 겨울 시즌). 반 칸 격자: 머리 x -6..5, y 0..9, z -6..5 (앞이 +z), 머리 위가 y 10
+  const G = { ink: 0x2a2f38, steel: 0xaab2bb, steelD: 0x7f8994, white: 0xffffff, stone: 0xb3ada2, stoneD: 0x8f897e, gold: 0xf2c14e, goldD: 0xd29a2a };
+  const per = (x, z, n = 6) => x === -n || x === n - 1 || z === -n || z === n - 1;
+  const GEAR = {
+    knight() { // 은색 투구 + 검은 말 머리 장식, 청록 갈기
+      const v = new Vox({ jitter: 0.04 });
+      v.box(-6, 10, -6, 5, 11, 5, G.steel);
+      for (let x = -7; x <= 6; x++) for (let z = -7; z <= 6; z++) if (per(x, z, 7)) { v.set(x, 8, z, G.steelD); v.set(x, 9, z, G.steelD); }
+      const prof = { 12: [-4, 2], 13: [-3, 1], 14: [-3, 0], 15: [-3, 1], 16: [-3, 3], 17: [-3, 4], 18: [-3, 4], 19: [-3, 2], 20: [-2, 1], 21: [-2, -1], 22: [-2, -2] };
+      for (const y in prof) for (let z = prof[y][0]; z <= prof[y][1]; z++) { v.set(-1, +y, z, G.ink); v.set(0, +y, z, G.ink); }
+      for (let y = 14; y <= 20; y++) { v.set(-1, y, -4, C.teal); v.set(0, y, -4, C.teal); }
+      v.set(-2, 19, 1, G.white); v.set(1, 19, 1, G.white);
+      return v;
+    },
+    bishop() { // 검은 주교 모자, 흰 빗금, 청록 구슬
+      const v = new Vox({ jitter: 0.03 });
+      for (const [y0, y1, h] of [[10, 11, 5], [12, 13, 4], [14, 15, 3], [16, 17, 2], [18, 18, 1]]) v.box(-h, y0, -h, h - 1, y1, h - 1, G.ink);
+      v.box(-1, 19, -1, 0, 20, 0, C.teal);
+      for (let y = 11; y <= 17; y++) { const x = Math.round(2 - (y - 11) * 4 / 6); const h = y <= 11 ? 5 : y <= 13 ? 4 : y <= 15 ? 3 : 2; if (x >= -h && x <= h - 1) v.set(x, y, h - 1, G.white); }
+      return v;
+    },
+    rook() { // 돌 성벽 왕관
+      const v = new Vox({ jitter: 0.07 });
+      v.box(-6, 10, -6, 5, 10, 5, G.stone);
+      for (let x = -6; x <= 5; x++) for (let z = -6; z <= 5; z++) if (per(x, z)) {
+        v.set(x, 11, z, (x + z) % 4 === 0 ? G.stoneD : G.stone); v.set(x, 12, z, G.stone);
+        const seg = (z === -6 || z === 5) ? Math.floor((x + 6) / 2) : Math.floor((z + 6) / 2);
+        if (seg % 2 === 0) { v.set(x, 13, z, G.stone); v.set(x, 14, z, G.stone); }
+      }
+      return v;
+    },
+    queen() { // 금 왕관, 청록 안감·보석
+      const v = new Vox({ jitter: 0.03 });
+      for (let x = -6; x <= 5; x++) for (let z = -6; z <= 5; z++) if (per(x, z)) { v.set(x, 10, z, G.gold); v.set(x, 11, z, G.goldD); }
+      v.box(-5, 10, -5, 4, 12, 4, C.tealDark); v.box(-3, 13, -3, 2, 13, 2, C.tealDark);
+      for (let x = -6; x <= 5; x++) for (let z = -6; z <= 5; z++) if (per(x, z)) {
+        const a = (z === -6 || z === 5) ? x + 6 : z + 6;
+        if (a % 3 === 0 || a === 11) { v.set(x, 12, z, G.gold); v.set(x, 13, z, G.gold); if (a % 6 === 0 || a === 11) v.set(x, 14, z, G.gold); }
+      }
+      v.box(-1, 14, -1, 0, 16, 0, G.gold);
+      v.set(-1, 10, 6, C.teal); v.set(0, 10, 6, C.teal); v.set(-1, 11, 6, C.teal); v.set(0, 11, 6, C.teal);
+      return v;
+    },
+  };
+  const GEAR_TOP = { knight: 22, bishop: 20, rook: 14, queen: 16 }; // 장식 꼭대기 (반 칸)
+
+  // opts.scarf: [색, 어두운 색] 목도리 색 (겨울 시즌의 다른 폰들)
+  function create(R, opts = {}) {
     const P = {
-      body: R.mesh(buildMesh(bodyVox(), { ao: 0.9 })),
+      body: R.mesh(buildMesh(bodyVox(opts.scarf), { ao: 0.9 })),
       head: R.mesh(buildMesh(headVox(), { ao: 0.7 })),
       hand: R.mesh(handMesh()),
       point: R.mesh(handMesh('point')),
@@ -89,6 +139,8 @@
     };
     for (const k in EYES) P.eyes[k] = R.mesh(face(EYES[k]));
     for (const k in MOUTHS) P.mouths[k] = R.mesh(face(MOUTHS[k]));
+    P.gear = {};
+    P.R = R;
     return P;
   }
 
@@ -99,6 +151,7 @@
     head: [0, 0, 0], bob: 0,
     handL: [-7.6, 8.5, 2.5], handR: [8.6, 8.5, 2.5], handRotL: [0, 0, 0], handRotR: [0, 0, 0],
     eyes: 'normal', mouth: 'closed', blush: true, sweat: 0, tint: null, hidden: false,
+    gear: null, gearPop: 1, // 머리 장식: knight·bishop·rook·queen, gearPop은 쓸 때 커지는 정도(0~1.x)
   };
   function rootOf(s) {
     const sq = s.squash, wide = 1 + (1 - sq) * 0.6;
@@ -121,12 +174,17 @@
       { mesh: P.mouths[s.mouth] || P.mouths.closed, m: hm, tint, shadow: false, recv: false },
     ];
     if (s.blush) out.push({ mesh: P.blush, m: hm, tint, shadow: false, recv: false });
+    if (s.gear && GEAR[s.gear] && s.gearPop > 0) {
+      if (!P.gear[s.gear]) P.gear[s.gear] = P.R.mesh(buildMesh(GEAR[s.gear](), { ao: 0.8 }));
+      const k = 0.5 * s.gearPop; // 머리 위(반 칸 y=10)를 기준으로 커진다
+      out.push({ mesh: P.gear[s.gear], m: M4.mul(hm, M4.compose([0, 5, 0], [0, 0, 0], [k, k, k], [0, 10, 0])), tint, recv: false });
+    }
     if (s.sweat > 0) {
       const k = s.sweat;
       const sm = M4.mul(hm, M4.compose([3.05, 3.4 - (1 - k) * 0.8, 1.6], [0, 0, 0], [k, k, 1], [0.25, 0.45, 0.2]));
       out.push({ mesh: P.sweat, m: sm, shadow: false, recv: false, emit: 0.35 });
     }
-    for (const [hp, hr, pt, th] of [[s.handL, s.handRotL, false, s.thumbL], [s.handR, s.handRotR, s.pointR, false]]) {
+    for (const [hp, hr, pt, th] of [[s.handL, s.handRotL, s.pointL, s.thumbL], [s.handR, s.handRotR, s.pointR, false]]) {
       if (!hp) continue;
       out.push({ mesh: pt ? P.point : th ? P.thumb : P.hand, m: M4.mul(root, M4.compose(hp, hr, [U, U, U], [0.5, 0.5, 0.5])), tint });
     }
@@ -143,5 +201,5 @@
     return M4.apply(rootOf(s), which === 'L' ? s.handL : s.handR);
   }
 
-  global.Pawn = { create, items, headTop, handWorld, C, DEFAULT, EYES, MOUTHS, FINGER, U };
+  global.Pawn = { create, items, headTop, handWorld, C, DEFAULT, EYES, MOUTHS, FINGER, U, GEAR_TOP };
 })(typeof window !== 'undefined' ? window : globalThis);

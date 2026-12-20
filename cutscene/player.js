@@ -1,12 +1,13 @@
 // 컷씬 재생기: 시작 단추, 건너뛰기·소리·다시 보기, 시험용 고리(window.Cutscene)
-// ?embed: 앱 안(js/story.js의 iframe)에서 열 때. 위쪽 '닫기', 끝 화면 '말로 복습 해 보기'(&try=0이면 뺌)를 앱에 알린다
+// ?embed: 앱 안(js/story.js의 iframe)에서 열 때. 위쪽 '닫기', 끝 화면 주 단추(#1 '말로 복습 해 보기' = try, #2 '방학 준비 시작' = ot, &try=0이면 뺌)를 앱에 알린다
+// 장면은 window.CutsceneScene (없으면 #1 window.ShowerScene)
 (function () {
   'use strict';
-  const scene = window.ShowerScene;
+  const scene = window.CutsceneScene || window.ShowerScene;
   const $ = (id) => document.getElementById(id);
   const EMBED = /[?&]embed\b/.test(location.search);
   const TRY = EMBED && !/[?&]try=0\b/.test(location.search);
-  // 앱(같은 주소의 부모 창)에 알리기: close 닫기 · try 말로 복습 해 보기 · nogl 3D를 못 그림
+  // 앱(같은 주소의 부모 창)에 알리기: close 닫기 · try 말로 복습 해 보기 · ot 방학 준비 시작 · nogl 3D를 못 그림
   const tell = (action) => { if (EMBED && window.parent !== window) { try { window.parent.postMessage({ sp: 'cutscene', action }, location.origin); } catch (e) { /* 무시 */ } } };
   let st;
   try {
@@ -52,7 +53,7 @@
       go(scene.SHOT.END);
     } else if (id === 'replay') {
       go(0);
-    } else if (id === 'close' || id === 'try') {
+    } else if (id === 'close' || id === 'try' || id === 'ot') {
       st.pause(); sfx.stop();
       tell(id);
     }
@@ -63,7 +64,7 @@
     syncHits();
     // 화면 읽기 프로그램용 자막
     const s = scene.SUBS.find((x) => t >= x.t0 && t <= x.t1);
-    const txt = s ? Pix.plain(s.text).replace('\n', ' ') : t >= scene.SHOT.END ? '새 기능: 말로 복습. 뜻을 소리 내어 말하면 넘어가요.' : '';
+    const txt = s ? Pix.plain(s.text).replace('\n', ' ') : t >= scene.SHOT.END ? (scene.endText || '새 기능: 말로 복습. 뜻을 소리 내어 말하면 넘어가요.') : '';
     if (txt !== lastSub) { lastSub = txt; if (txt) $('live').textContent = txt; }
   }
   // Stage의 재생 고리가 그릴 때마다 단추도 맞춘다
@@ -93,7 +94,7 @@
     else if (st.playing) go(scene.SHOT.END);
   });
 
-  const ready = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('800 16px "Pretendard Variable"', '샤워하다 생긴 기능' + scene.SUBS.map((s) => s.text || '').join('')), document.fonts.ready]).catch(() => {}) : Promise.resolve();
+  const ready = document.fonts && document.fonts.load ? Promise.all([document.fonts.load('800 16px "Pretendard Variable"', (scene.title || '샤워하다 생긴 기능') + (scene.endText || '') + scene.SUBS.map((s) => s.text || '').join('')), document.fonts.ready]).catch(() => {}) : Promise.resolve();
   ready.then(() => {
     if (scene.waiting) idle = requestAnimationFrame(waitLoop);
     else { $('start').hidden = true; draw(0); }

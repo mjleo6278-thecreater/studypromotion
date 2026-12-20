@@ -247,5 +247,145 @@
     return canvas;
   }
 
-  root.StudyCard = { render, W, H };
+  // 등급 말 (js/winter.js PIECES: 폰·나이트·비숍·룩·퀸). scarf: 겨울 꾸밈 목도리 색
+  function tierPiece(ctx, id, x, y, size, color, scarf) {
+    const P = root.Winter && root.Winter.PIECES && root.Winter.PIECES[id];
+    if (!P) return piece(ctx, id === 'queen' ? 'queen' : 'pawn', x, y, size, color);
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(size / 20, size / 20);
+    ctx.fillStyle = color;
+    P.parts.forEach((d) => ctx.fill(new Path2D(d), 'evenodd'));
+    if (scarf && P.scarf) { ctx.fillStyle = scarf; ctx.fill(new Path2D(P.scarf)); }
+    ctx.restore();
+  }
+  // 눈송이 (선 6개 + 끝 갈래)
+  function flake(ctx, cx, cy, r, color, width) {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.strokeStyle = color; ctx.lineWidth = width || r / 7; ctx.lineCap = 'round';
+    for (let i = 0; i < 6; i++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -r);
+      ctx.moveTo(0, -r * 0.6); ctx.lineTo(-r * 0.22, -r * 0.82);
+      ctx.moveTo(0, -r * 0.6); ctx.lineTo(r * 0.22, -r * 0.82);
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const winterOn = () => { try { const c = document.documentElement.classList; return c.contains('winter') && !c.contains('off-winter'); } catch (e) { return false; } };
+
+  /** 겨울방학 결산 그림 (js/season.js reportData)
+   *  d: { title, range, span, days, done, total, avg, studied, goalDays, morningDays, streak, best: {key, min}|null,
+   *       subjects: [{name, color, minutes}], goal: {name, pct, track}|null, tier: {id, name}|null }
+   */
+  async function renderWinter(d) {
+    C.accent = themeAccent();
+    const canvas = document.createElement('canvas');
+    canvas.width = W; canvas.height = H;
+    const ctx = canvas.getContext('2d');
+    const all = [d.title, d.range, d.subjects.map((s) => s.name + fm(s.minutes)).join(''), (d.goal && d.goal.name) || '', (d.tier && d.tier.name) || '',
+      '스터디 프로모션시즌전체위명방학 동안 공부하루 평균공부한 날하루 목표 채운 날아침 도장가장 긴 연속과목별겨울 시즌 등급방학 목표겨울 동안 한 칸씩, 봄엔 퀸으로.일번시간분0123456789%~:()월화수목금토'].join('');
+    if (document.fonts && document.fonts.load) {
+      try {
+        await Promise.race([
+          Promise.all([document.fonts.load(font(40, 500), all), document.fonts.load(font(210, 800), '0123456789'), document.fonts.load(font(72, 800), all)]),
+          new Promise((r) => setTimeout(r, 3000)),
+        ]);
+      } catch (e) { /* 시스템 글꼴로 */ }
+    }
+    ctx.fillStyle = C.bg;
+    ctx.fillRect(0, 0, W, H);
+    // 눈 (늘 같은 자리)
+    let seed = 7;
+    const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+    for (let i = 0; i < 70; i++) {
+      const x = rnd() * W, y = 30 + rnd() * (H - 60), r = 2 + rnd() * 5;
+      ctx.fillStyle = `rgba(255,255,255,${(0.05 + rnd() * 0.12).toFixed(3)})`;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    for (let i = 0; i < 18; i++) { ctx.fillStyle = i % 2 ? '#141414' : '#0f0f0f'; ctx.fillRect(i * 60, 0, 60, 24); }
+
+    logo(ctx, X0, 96, 88);
+    text(ctx, '스터디 프로모션', X0 + 112, 154, 40, 700, C.text);
+    ctx.font = font(32, 500);
+    text(ctx, fit(ctx, d.range, 420), X1, 154, 32, 500, C.sub, 'right');
+
+    let y = 330;
+    text(ctx, d.title, X0, y, 46, 700, C.sub);
+    flake(ctx, X1 - 40, y - 16, 40, C.accent, 6);
+    y += 230;
+    bigTime(ctx, d.total, X0 - 6, y);
+    y += 80;
+    text(ctx, `하루 평균 ${fm(d.avg)} · ${d.span}일 중 ${d.studied}일 공부`, X0, y, 36, 600, C.sub);
+
+    // 네 칸
+    y += 56;
+    const gap = 24, tw = (X1 - X0 - gap) / 2, th = 150;
+    [[`${d.studied}일`, '공부한 날'], [`${d.goalDays}일`, '하루 목표 채운 날'], [`${d.morningDays}번`, '아침 도장'], [`${d.streak}일`, '가장 긴 연속']].forEach(([v, l], i) => {
+      const x = X0 + (i % 2) * (tw + gap), ty = y + Math.floor(i / 2) * (th + gap);
+      ctx.fillStyle = C.cell; rrect(ctx, x, ty, tw, th, 28); ctx.fill();
+      text(ctx, v, x + 36, ty + 84, 68, 800, i === 0 ? C.accent : C.text);
+      text(ctx, l, x + 36, ty + 128, 32, 500, C.sub);
+    });
+    y += th * 2 + gap;
+
+    // 과목별
+    const subs = d.subjects.slice(0, 4);
+    if (subs.length) {
+      y += 90;
+      text(ctx, '과목별', X0, y, 36, 600, C.sub);
+      y += 34;
+      const sum = subs.reduce((a, s) => a + s.minutes, 0) || 1;
+      ctx.save();
+      rrect(ctx, X0, y, X1 - X0, 30, 15); ctx.clip();
+      let sx = X0;
+      subs.forEach((s) => { const w = ((X1 - X0) * s.minutes) / sum; ctx.fillStyle = s.color || C.none; ctx.fillRect(sx, y, w + 1, 30); sx += w; });
+      ctx.restore();
+      y += 30 + 26;
+      const gutter = 64, colW = (X1 - X0 - gutter) / 2;
+      subs.forEach((s, i) => {
+        const cx = X0 + (i % 2) * (colW + gutter), cy = y + Math.floor(i / 2) * 66 + 44;
+        ctx.fillStyle = s.color || C.none;
+        ctx.beginPath(); ctx.arc(cx + 12, cy - 13, 12, 0, Math.PI * 2); ctx.fill();
+        ctx.font = font(36, 500);
+        const t = fm(s.minutes);
+        const tw2 = ctx.measureText(t).width;
+        ctx.font = font(38, 600);
+        text(ctx, fit(ctx, s.name, colW - tw2 - 64), cx + 38, cy, 38, 600, C.text);
+        text(ctx, t, cx + colW, cy, 36, 500, C.sub, 'right');
+      });
+      y += Math.ceil(subs.length / 2) * 66;
+    }
+
+    // 시즌 등급 + 방학 목표
+    const scarf = winterOn() ? C.accent : null;
+    if (d.tier) {
+      y += 70;
+      ctx.fillStyle = C.cell; rrect(ctx, X0, y, X1 - X0, 190, 32); ctx.fill();
+      tierPiece(ctx, d.tier.id, X0 + 40, y + 30, 130, d.tier.id === 'queen' ? C.accent : '#f5f5f5', scarf);
+      text(ctx, '겨울 시즌 등급', X0 + 210, y + 80, 34, 500, C.sub);
+      text(ctx, d.tier.name, X0 + 210, y + 148, 64, 800, C.text);
+      if (d.tier.total) text(ctx, `${root.Winter ? root.Winter.mdShort(root.Winter.SEASON.start) + '부터' : '시즌'} ${fm(d.tier.total)}`, X1 - 40, y + 148, 36, 600, C.sub, 'right'); // 방학 시간과 다른 기간임을 밝힘
+      if (d.rank) text(ctx, `전체 ${d.rank.rank}위 / ${d.rank.total}명`, X1 - 40, y + 80, 34, 700, C.accent, 'right');
+      y += 190;
+    }
+    if (d.goal) {
+      ctx.font = font(34, 600);
+      text(ctx, fit(ctx, `${d.goal.name} ${d.goal.pct}%`, X1 - X0), W / 2, H - 236, 34, 600, C.sub, 'center');
+    }
+    // 발: 방학 목표 진행 (없으면 등급만큼 전진한 폰)
+    const sq = 64, tx = (W - sq * 8) / 2, ty = H - 210;
+    const tr = d.goal ? d.goal.track : { square: 0, promoted: false };
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 ? '#1c1c1c' : '#262626';
+      ctx.fillRect(tx + i * sq, ty, sq, sq);
+      if (i < tr.square || tr.promoted) { ctx.fillStyle = withAlpha(C.accent, .28); ctx.fillRect(tx + i * sq, ty, sq, sq); }
+    }
+    tierPiece(ctx, tr.promoted ? 'queen' : 'pawn', tx + tr.square * sq + 8, ty + 8, sq - 16, tr.promoted ? C.accent : '#ffffff', tr.promoted ? null : scarf);
+    text(ctx, '겨울 동안 한 칸씩, 봄엔 퀸으로.', W / 2, H - 76, 32, 500, C.faint, 'center');
+    return canvas;
+  }
+
+  root.StudyCard = { render, renderWinter, W, H };
 })(typeof window !== 'undefined' ? window : globalThis);

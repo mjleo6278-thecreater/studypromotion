@@ -120,7 +120,7 @@
   }
 
   /* ---------- 라우팅 ---------- */
-  const VIEWS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group', 'timetable', 'account', 'about', 'layout'];
+  const VIEWS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group', 'timetable', 'account', 'about', 'layout', 'season'];
   let currentView = 'home';
 
   function go(view) {
@@ -139,7 +139,7 @@
     if (view !== 'review' && window.Voice) window.Voice.stop(true); // 다른 탭으로 가면 말로 복습은 조용히 끝낸다
     if (view !== 'review' && window.Folders) window.Folders.stopSelect(); // 덱 정리도 끝낸다
     currentView = view;
-    const navView = view === 'layout' ? 'account' : view; // 기능과 탭 편집은 계정·설정 안의 화면
+    const navView = view === 'layout' ? 'account' : view === 'season' ? 'home' : view; // 기능과 탭 편집은 계정·설정 안, 겨울 시즌은 홈 안의 화면
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.tab, .top-icon[data-view]').forEach((t) => {
       const on = t.dataset.view === navView;
@@ -185,6 +185,7 @@
   function closeTopOverlay() {
     if (window.Story && window.Story.back()) return true; // 업데이트 이야기(화면 전체, js/story.js)
     if (window.Promo && window.Promo.back()) return true; // 시험범위 프로모션 장면 (js/promo.js)
+    if (window.OT && window.OT.back()) return true; // 방학 준비 카드·홈 짚어 주기 (js/ot.js)
     const askDlg = $('#ask');
     if (!askDlg.hidden) { if (!askDlg.dataset.mustChoose) $('#ask-cancel').click(); return true; }
     if (window.Bounce && window.Bounce.back()) return true; // 이스터에그 게임 (사진 자르기 → 게임 순서로 닫힘)
@@ -209,7 +210,7 @@
   let exitTimer = null;
   function onBack() {
     if (closeTopOverlay()) return pushTop();
-    if (currentView !== 'home') { pushTop(); return go(currentView === 'layout' ? 'account' : 'home'); }
+    if (currentView !== 'home') { pushTop(); return go(currentView === 'layout' ? 'account' : 'home'); } // 겨울 시즌 화면도 홈으로
     if (!isInstalled()) {
       // 브라우저 탭: 평소처럼 이전 페이지로. 돌아갈 곳이 없어 그대로 남았으면 다시 칸을 올려 둔다
       try { history.back(); } catch (e) { /* 무시 */ }
@@ -333,8 +334,8 @@
     return store.get().cards.filter((c) => SRS.isDue(c, t));
   }
 
-  // 체스 말 그림 (글꼴마다 체스 기호 모양이 달라서 직접 그린다)
-  const PAWN_SVG = '<svg class="pt-piece" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5.2" r="3"/><path d="M7.6 8.6h4.8l-.6 1.3c1.4 1.6 2.4 3.6 2.6 6H5.6c.2-2.4 1.2-4.4 2.6-6z"/><rect x="4.2" y="15.6" width="11.6" height="2.8" rx="1"/></svg>';
+  // 체스 말 그림 (글꼴마다 체스 기호 모양이 달라서 직접 그린다). 폰의 .scarf는 겨울 꾸밈 목도리 (5.0, html.winter일 때만 보임)
+  const PAWN_SVG = '<svg class="pt-piece" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="5.2" r="3"/><path d="M7.6 8.6h4.8l-.6 1.3c1.4 1.6 2.4 3.6 2.6 6H5.6c.2-2.4 1.2-4.4 2.6-6z"/><rect x="4.2" y="15.6" width="11.6" height="2.8" rx="1"/><path class="scarf" d="M6.7 8.1h6.6a.7.7 0 0 1 .7.7v.9a.7.7 0 0 1-.7.7H6.7a.7.7 0 0 1-.7-.7v-.9a.7.7 0 0 1 .7-.7zM11.3 10.2l2.1 3.3-1.4.6-1.7-3.7z"/></svg>';
   const QUEEN_SVG = '<svg class="pt-piece queen" viewBox="0 0 20 20" aria-hidden="true"><path d="M3.4 14.8 2.6 6.4l4.2 4L10 3.6l3.2 6.8 4.2-4-.8 8.4z"/><circle cx="2.6" cy="5.6" r="1.4"/><circle cx="10" cy="2.8" r="1.4"/><circle cx="17.4" cy="5.6" r="1.4"/><rect x="3.2" y="15.4" width="13.6" height="3" rx="1"/></svg>';
 
   // 글 속 ♛·♟을 앱의 퀸·폰 그림으로 (HTML 문자열에 쓴다. 글자색을 따라감)
@@ -383,7 +384,7 @@
     // 다가오는 시험(가까운 순) → 날짜 없는 시험 → 끝난 시험(최근 순)
     const tk = todayKey();
     const past = (e) => !!e.date && e.date < tk;
-    const exams = st.exams.slice().sort((a, b) => {
+    const exams = st.exams.filter((e) => !e.vac).sort((a, b) => { // 방학 목표(vac)는 홈 '겨울방학' 칸에서 (js/season.js)
       if (past(a) !== past(b)) return past(a) ? 1 : -1;
       if (past(a)) return a.date < b.date ? 1 : -1;
       return (a.date || '9999') < (b.date || '9999') ? -1 : 1;
@@ -427,16 +428,22 @@
     go('board');
   });
 
+  // 그날의 하루 목표 (분): 겨울방학 모드면 방학 목표·등교일 목표, 아니면 평소 하루 목표 (js/winter.js)
+  function goalOf(settings, key) { return window.Winter ? window.Winter.goalFor(settings, key) : +settings.dailyGoalMin || 0; }
+  function goalName(settings, key) {
+    const W = window.Winter, vac = W ? W.vacOf(settings) : null;
+    return W && W.isSchoolDay(vac, key) ? '등교일 목표' : W && W.inVac(vac, key) ? '오늘 목표' : '목표'; // 방학 중엔 '오늘 목표'('겨울방학 목표' 목록과 헷갈리지 않게, 5.0 화면 비평)
+  }
   // 홈 ‘오늘 공부’: 기록된 시간 + 지금 재고 있는 스톱워치 시간 (스톱워치가 1분마다 다시 부른다)
   function renderHomeToday() {
     const st = store.get();
     const live = window.Stopwatch ? window.Stopwatch.todayMinutes() : 0;
     const mins = Math.min(Stats.DAY_MAX, Stats.minutesOn(st.sessions, now()) + live);
-    const goal = st.settings.dailyGoalMin;
+    const goal = goalOf(st.settings, todayKey());
     const pct = goal ? Math.min(100, Math.round((mins / goal) * 100)) : 0;
     $('#h-today').textContent = Stats.formatMinutes(mins);
     $('#h-goalbar').style.width = pct + '%';
-    $('#h-goal').textContent = `목표 ${Stats.formatMinutes(goal)} 중 ${pct}%`;
+    $('#h-goal').textContent = goal ? `${goalName(st.settings, todayKey())} ${Stats.formatMinutes(goal)} 중 ${pct}%` : '오늘은 목표 없음';
     const mg = Stats.monthGoal(st.settings.monthlyGoalMin || 0, Stats.lastNMonths(st.sessions, now(), 1)[0].minutes + live, now(), mins);
     $('#h-month-pace').hidden = !mg;
     if (mg) $('#h-month-pace').textContent = mg.done ? '이번 달 목표 달성 🎉' : mg.todayLeft ? `월 목표 페이스: 오늘 ${Stats.formatMinutes(mg.todayLeft)} 더` : '월 목표 페이스: 오늘 몫 완료 ✓';
@@ -457,6 +464,8 @@
     renderWelcome();
     if (window.Planner) window.Planner.renderHome(); // '오늘 할 일' 칸과 요약 카드: 스터디 플래너의 오늘 칸 (js/planner.js)
     if (window.Group) window.Group.renderHome(); // '우리 그룹' 칸 (js/group.js)
+    if (window.Season) window.Season.renderHome(); // '겨울방학'·'겨울 시즌' 칸 (js/season.js)
+    if (window.OT) window.OT.renderHome(); // '방학 준비하기' 띠 (js/ot.js)
   }
 
   // 시험마다 오늘 아침 남은 양을 기록해 둔다 (그래야 오늘 한 양·오늘 남은 양이 맞다)
@@ -1591,7 +1600,7 @@
     const subjects = Object.keys(by).sort((a, b) => by[b] - by[a]).map((k) => { const sb = subjectById(k); return { name: sb ? sb.name : '과목 없음', color: colorOf(k), minutes: by[k] }; });
     const tl = Stats.dayTimeline(st.sessions, key);
     const dd = new Date(key + 'T12:00');
-    const goal = +st.settings.dailyGoalMin || 0;
+    const goal = goalOf(st.settings, key);
     const isToday = key === todayKey();
     const ex = isToday ? nextExam() : null;
     const dday = ex && ex.date ? Scope.examLabel(ex, st.topics, now()) : '';
@@ -1605,8 +1614,10 @@
     };
   }
   let shareURL = null, shareFile = null, shareReturn = null, shareSeq = 0;
+  // key: 'YYYY-MM-DD'(그날 공부) 또는 { render: async () => canvas, name: 파일 이름 } (겨울방학 결산 등, js/season.js)
   async function openShare(key) {
     if (!window.StudyCard) return;
+    const spec = key && typeof key === 'object' ? key : null;
     const seq = ++shareSeq;
     const dlg = $('#share-dlg'), img = $('#share-img'), save = $('#share-save');
     if (dlg.hidden) shareReturn = document.activeElement;
@@ -1619,14 +1630,14 @@
     $('#share-close').focus();
     let blob = null;
     try {
-      const canvas = await StudyCard.render(shareData(key));
+      const canvas = spec ? await spec.render() : await StudyCard.render(shareData(key));
       blob = await new Promise((r) => canvas.toBlob(r, 'image/png'));
     } catch (e) { blob = null; }
     if (seq !== shareSeq || dlg.hidden) return;
     if (!blob) { closeShare(); toast('이미지를 만들지 못했어요'); return; }
     if (shareURL) URL.revokeObjectURL(shareURL);
     shareURL = URL.createObjectURL(blob);
-    const name = `studypromotion-${key}.png`;
+    const name = spec ? spec.name : `studypromotion-${key}.png`;
     try { shareFile = new File([blob], name, { type: 'image/png' }); } catch (e) { shareFile = null; }
     img.src = shareURL;
     img.hidden = false;
@@ -2036,8 +2047,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '4.9';
-  const APP_DATE = '2026년 12월 9일';
+  const APP_VERSION = '5.0';
+  const APP_DATE = '2026년 12월 20일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
@@ -2234,6 +2245,7 @@
       else if ($('#study').hidden) renderDecks();
     } else if (currentView === 'stats') renderStats();
     else if (currentView === 'group') { if (window.Group) window.Group.render(); }
+    else if (currentView === 'season') { if (window.Season) window.Season.render(); }
     else if (currentView === 'account') renderAccount();
     else if (currentView === 'about') renderAbout();
     else if (currentView === 'board' && window.Board) window.Board.render();
@@ -2247,7 +2259,7 @@
   store.subscribe(() => {
     const day = todayKey();
     const min = Stats.minutesOn(store.get().sessions, now());
-    const goal = store.get().settings.dailyGoalMin || 0;
+    const goal = goalOf(store.get().settings, day);
     const before = goalSeen.day === day ? goalSeen.min : 0;
     goalSeen = { day, min };
     if (!goal || before >= goal || min < goal) return;

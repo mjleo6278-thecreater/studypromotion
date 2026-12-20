@@ -209,12 +209,20 @@
       tasks, moreTasks: Math.max(0, open.length - tasks.length), exams, events, moreEvents: Math.max(0, evs.length - events.length),
       decks: state.decks.slice(0, LIMIT.decks).map((x) => str(x.name, LIMIT.name)),
       settings: { dailyGoalMin: set.dailyGoalMin, focusMin: set.focusMin, breakMin: set.breakMin },
+      vac: vacText(set, today),
       todayMin: Stats.minutesOn(state.sessions, now),
       off: offNames(state),
       keys,
     };
   }
 
+  // 겨울방학 모드(5.0, js/winter.js): 방학 기간과 오늘 목표
+  function vacText(set, today) {
+    const W = root.Winter;
+    const v = W && W.vacOf(set);
+    if (!v) return '';
+    return `겨울방학 ${v.start}~${v.end}(개학 ${v.back})` + (W.inVac(v, today) ? `, 오늘은 ${W.isSchoolDay(v, today) ? '방학 중 등교일' : '방학'}이라 오늘 목표 ${W.goalFor(set, today)}분` : '') + '.';
+  }
   // 날짜표: 모델은 날짜 계산을 자주 틀리므로 "다음 주 화요일" 같은 말을 표에서 찾게 한다
   function calendarText(today) {
     const names = { '-2': '그제', '-1': '어제', 0: '오늘', 1: '내일', 2: '모레' };
@@ -235,6 +243,7 @@
       `복습 덱: ${ctx.decks.length ? ctx.decks.join(', ') : '(없음)'}`,
       `설정: 하루 목표 ${ctx.settings.dailyGoalMin}분, 집중 ${ctx.settings.focusMin}분, 휴식 ${ctx.settings.breakMin}분. 오늘 공부한 시간 ${ctx.todayMin}분.`,
     ];
+    if (ctx.vac) lines.push(ctx.vac);
     if (ctx.off && ctx.off.length) lines.push(`꺼 둔 기능: ${ctx.off.join(', ')}. 이 기능을 쓰는 동작은 적지 말고, 계정·설정 › 기능과 탭 편집에서 켤 수 있다고 알려 준다.`);
     return lines.join('\n');
   }
@@ -306,7 +315,7 @@
   const INFO_MAX = 4000;
   const SEND_MAX = 23000; // 서버(worker/src/index.js MAX_CHARS 24000)가 받는 글 길이보다 조금 작게
   const APP_WORD = /(앱|어플|사용 ?설명서|업데이트|새 기능|만든 ?사람|누가 만들|개발자|이스터 ?에그|무슨 기능|어떤 기능)/;
-  const FEATURE_WORD = /(홈|탭|시험 ?(추가|날짜|일차|넣|등록|만들|과목)|(\d|몇) ?일차|일차(마다|별)|여러 ?날|끝난 시험|범위|보드|화이트보드|플래너|할 ?일|타이머|스톱워치|잠금|집중|휴식|복습|플래시 ?카드|카드|덱|폴더|통계|달력|타임테이블|일정|그룹|채팅|친구|초대|응원|별명|로그인|계정|동기화|백업|설치|세컨드|테마|기능|목표|기록|버전)/;
+  const FEATURE_WORD = /(홈|탭|시험 ?(추가|날짜|일차|넣|등록|만들|과목)|(\d|몇) ?일차|일차(마다|별)|여러 ?날|끝난 시험|범위|보드|화이트보드|플래너|할 ?일|타이머|스톱워치|잠금|집중|휴식|복습|플래시 ?카드|카드|덱|폴더|통계|달력|타임테이블|일정|그룹|채팅|친구|초대|응원|별명|로그인|계정|동기화|백업|설치|세컨드|테마|기능|목표|기록|버전|방학|개학|등교일|시즌|등급|도전 ?과제|눈송이|아침 도장|결산|꾸밈|목도리)/;
   const HOW_WORD = /(어떻게|어디|방법|는 ?법|할 수 있|왜|안 ?(돼|되|나와|나오|보여|보이|떠|뜨|열려|열리|켜져|켜지|들어가|남아|남)|없어졌|없어져|사라졌|사라져|설명해|가르쳐|뭐가 (있|달라|바뀌)|차이|(이|가|은|는|란) (뭐야|뭐예요|뭔가요|뭐지|무엇인가요))/;
   // 사용설명서 칸 제목 → 그 칸을 고를 낱말 (제목에 없는 칸은 제목 낱말로만 고른다)
   const MANUAL_HINTS = [
@@ -322,6 +331,7 @@
     [/기능과 탭/, /(기능 ?(끄|꺼|켜)|탭 ?(순서|배치|끄|꺼|숨|편집|바꾸|옮기)|숨기|숨겨|배치)/g],
     [/계정/, /(계정|로그인|동기화|백업|다른 (폰|기기)|PC|컴퓨터|기록이 (사라|없어))/gi],
     [/설치/, /(설치|홈 ?화면에 추가|아이폰|안드로이드)/g],
+    [/겨울/, /(겨울|방학|개학|등교일|시즌|등급|나이트|비숍|룩|도전 ?과제|눈송이|아침 도장|결산|전체 순위|목도리|꾸밈)/g],
     [/이스터 ?에그/, /(이스터 ?에그|비밀 단어)/g],
   ];
   function aboutApp(text) {
