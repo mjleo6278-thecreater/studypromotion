@@ -4178,7 +4178,7 @@ body.recap-open { overflow: hidden; }
 .recap-x { width: 44px; height: 44px; border: 0; background: none; color: #ddd; font-size: 24px; line-height: 1; border-radius: 12px; cursor: pointer; }
 .recap-x:focus-visible, .recap-nav:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
 .recap-pages { position: relative; flex: 1; min-height: 0; }
-.recap-pg { position: absolute; inset: 0; overflow-y: auto; padding: 18px 22px 64px; overscroll-behavior: contain; }
+.recap-pg { position: absolute; inset: 0; overflow-y: auto; padding: 18px max(22px, calc((100% - 560px) / 2)) 64px; overscroll-behavior: contain; touch-action: pan-y; }
 .recap-pg.enter { animation: recap-in .32s cubic-bezier(.2, .8, .3, 1) both; }
 .recap-pg.enter-back { animation: recap-in-back .32s cubic-bezier(.2, .8, .3, 1) both; }
 @keyframes recap-in { from { opacity: 0; transform: translateX(24px); } to { opacity: 1; transform: none; } }
@@ -4213,7 +4213,7 @@ body.recap-open { overflow: hidden; }
 .rd-track .pt-sq { background: #3b3d35; display: grid; place-items: center; }
 .rd-track .pt-sq.dark { background: #2c2e28; }
 .rd-track .pt-sq.passed { background: #5d8a70; } .rd-track .pt-sq.dark.passed { background: #4b7a60; }
-.rd-track .pt-piece { width: 78%; height: 78%; fill: #fff; }
+.rd-track .pt-piece { height: 78%; width: auto; max-width: 78%; aspect-ratio: 1; fill: #fff; }
 .rd-track .pt-piece .scarf { display: none; }
 html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 .rd-track .pt-sq:has(.queen) { background: var(--accent); }
@@ -4234,7 +4234,8 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 .rd-strip i { position: absolute; top: 0; bottom: 0; min-width: 2px; }
 .rd-facts { margin-top: 18px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .rd-facts div { background: #1a1a1a; border-radius: 13px; padding: 11px 13px; font-size: 12px; color: #a3a3a3; font-weight: 600; min-width: 0; }
-.rd-facts b { display: block; font-size: 20px; color: #fff; font-weight: 800; margin: 3px 0 1px; letter-spacing: -.4px; }
+.rd-facts div > b { display: block; font-size: 20px; color: #fff; font-weight: 800; margin: 3px 0 1px; letter-spacing: -.4px; }
+.rd-facts b b { font-weight: inherit; }
 .rd-facts b small { font-size: 12.5px; font-weight: 700; }
 .rd-facts em { font-style: normal; font-size: 11.5px; display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rd-list { list-style: none; margin: 10px 0 0; padding: 0; }
@@ -4250,7 +4251,7 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 .rd-sec span { color: #fff; }
 .rd-pbar { position: relative; height: 8px; border-radius: 4px; background: #1a1a1a; margin-top: 8px; overflow: hidden; }
 .rd-pbar i { position: absolute; top: 0; bottom: 0; left: 0; border-radius: 4px; }
-.rd-pbar i.now { background: #2c6b73; } .rd-pbar i.was { background: var(--accent); }
+.rd-pbar i.now { background: var(--accent); } .rd-pbar i.was { background: color-mix(in srgb, var(--accent) 38%, #1a1a1a); } /* 밝은 부분 = 그날 늘어난 만큼 */
 .rd-say { margin-top: 16px; font-size: 15px; line-height: 1.55; color: #eee; background: linear-gradient(135deg, rgba(4, 190, 205, .18), rgba(4, 190, 205, .04)); border: 1px solid rgba(4, 190, 205, .35); border-radius: 14px; padding: 13px 15px; }
 .rd-say small { display: block; color: #5fe3ee; font-size: 11.5px; font-weight: 700; margin-bottom: 3px; }
 .rd-memo-l { display: flex; justify-content: space-between; font-size: 13px; color: #a3a3a3; font-weight: 600; margin: 16px 0 0; }
@@ -4261,7 +4262,8 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 @media (max-height: 520px) {
   .recap .rc-big { font-size: 38px; }
   .recap .rc-ttl { font-size: 20px; margin-top: 8px; }
-  .recap-pg { padding: 8px 22px 48px; }
+  .recap-pg { padding-top: 8px; padding-bottom: 24px; }
+  .recap-tap { display: none; } /* 낮은 화면(폰 가로)에서는 글을 가리지 않게. 위쪽 막대로 몇 번째 장인지 보임 */
 }
 /* 홈: '오늘 공부 마치기'와 다음 날 '어제의 리캡' 띠 */
 .stat-start.stat-end { margin-top: 6px; }
@@ -4271,3 +4273,4 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 .rd-ban-t small { color: var(--muted); font-size: 12.5px; }
 .rd-ban .btn { flex: none; }
 .rd-ban .icon-btn { flex: none; }
+.recap .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

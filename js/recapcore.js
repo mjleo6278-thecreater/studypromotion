@@ -66,11 +66,26 @@
       const sb = k === 'none' ? null : subjectOf(k);
       return { id: k === 'none' ? null : k, name: sb ? sb.name : '과목 없음', color: sb ? sb.color : null, minutes: Math.round(bySub[k]), pct: total ? Math.round((bySub[k] / total) * 100) : 0 };
     }).sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+    // 최근 7일(그날 포함) 그 과목 합계
+    const weekKeys = new Set([0, 1, 2, 3, 4, 5, 6].map((i) => shiftKey(key, -i)));
+    subjectList.forEach((x) => {
+      x.week = Math.round(sessions.reduce((a, s) => a + ((s.subjectId && subjectOf(s.subjectId) ? s.subjectId : null) === x.id && weekKeys.has(Stats.dayKey(s.endedAt)) ? +s.minutes : 0), 0));
+    });
 
     // 하루 흐름: 시각 있는 기록만 (직접 기록 중 '공부한 시간만'과 끝낸 할 일은 시각이 없음)
     const tl = Stats.dayTimeline(sessions, key);
+    // 띠에 칠할 조각 (시각, ms): 그 공부 날짜 안으로 자른다. midnight = 그 날짜의 0시
+    const [yy, mm, dd] = key.split('-').map(Number);
+    const midnight = new Date(yy, mm - 1, dd).getTime();
+    const d0 = midnight + Stats.dayOffset(), d1 = new Date(yy, mm - 1, dd + 1).getTime() + Stats.dayOffset();
     const segs = [];
-    tl.hours.forEach((h) => h.segs.forEach((g) => segs.push(g)));
+    sessions.forEach((s) => {
+      const sp = Stats.sessionSpan(s);
+      if (!sp) return;
+      const a = Math.max(sp[0], d0), b = Math.min(sp[1], d1);
+      if (b > a) segs.push({ from: a, to: b, subjectId: s.subjectId && subjectOf(s.subjectId) ? s.subjectId : null });
+    });
+    segs.sort((a, b) => a.from - b.from);
     let longest = null;
     on.forEach((s) => {
       const k = kindOf(s);
@@ -126,13 +141,16 @@
       key, total, goal, goalPct: goal ? Math.round((total / goal) * 100) : 0,
       yesterday, diff: total - yesterday, avg7, prevActive, bestOfWeek,
       subjects: subjectList,
-      timeline: { start: tl.start, end: tl.end, timed: tl.timed, untimed: tl.untimed, segs },
+      timeline: { start: tl.start, end: tl.end, timed: tl.timed, untimed: tl.untimed, segs, midnight },
       longest, focusCount, lockMin, busy,
       tasks: taskList, tasksDone, tasksTotal: taskList.length,
       topics: { count: topics.length, exams: topicExams },
       review,
       streak, tomorrow, memo: note.memo || '', dayGoal: note.goal || '',
       empty: total <= 0,
+      // 다음 날을 부르는 말: 그날이 오늘이면 '내일', 어제면 '오늘', 더 지난날이면 ''
+      nextWord: opts.today === key ? '내일' : opts.today === nKey ? '오늘' : '',
+      isToday: opts.today === key,
     };
     out.line = line(out);
     return out;
@@ -141,15 +159,15 @@
   /* 오늘의 한마디: 기록으로 고르는 정해진 문장 (AI를 쓰지 않음). 앞의 것이 먼저 맞으면 그 문장 */
   function line(r) {
     const fm = Stats.formatMinutes;
-    const tail = r.tomorrow > 0 ? ` 내일 할 일 ${r.tomorrow}개가 기다리고 있어요.` : '';
-    if (r.empty) return '오늘은 쉬어 간 날이에요. 내일 다시 시작해요.';
+    const tail = r.tomorrow > 0 && r.nextWord ? ` ${r.nextWord} 할 일 ${r.tomorrow}개가 기다리고 있어요.` : '';
+    if (r.empty) return '쉬어 간 날이에요. 다음에 다시 한 칸 전진해요.';
     if (r.goal && r.total >= r.goal + 60) return `목표를 ${fm(r.total - r.goal)} 넘긴 날이에요.` + tail;
-    if (r.goal && r.total >= r.goal) return '오늘 목표를 채웠어요. 폰이 퀸으로 승급했어요.' + tail;
+    if (r.goal && r.total >= r.goal) return '하루 목표를 채웠어요. 폰이 퀸으로 승급했어요.' + tail;
     if (r.bestOfWeek) return '최근 7일 중에 가장 많이 공부한 날이에요.' + tail;
     if (r.yesterday > 0 && r.diff >= 30) return `어제보다 ${fm(r.diff)} 더 했어요.` + tail;
     if (r.tasksTotal > 0 && r.tasksDone === r.tasksTotal) return `할 일 ${r.tasksTotal}개를 모두 끝냈어요.` + tail;
-    if (r.streak >= 3) return `${r.streak}일째 이어서 공부하고 있어요. 내일도 조금이라도 해요.`;
-    if (r.goal && r.total < r.goal) return `목표까지 ${fm(r.goal - r.total)} 남았어요. 내일은 조금 더 해 봐요.`;
+    if (r.streak >= 3) return `${r.streak}일째 이어서 공부했어요. ${r.isToday ? '내일도' : '다음 날도'} 조금이라도 이어 가요.`;
+    if (r.goal && r.total < r.goal) return `목표까지 ${fm(r.goal - r.total)} 모자랐어요. ${r.isToday ? '내일은' : '다음엔'} 조금 더 해 봐요.`;
     return '오늘도 한 칸 전진했어요.' + tail;
   }
 
