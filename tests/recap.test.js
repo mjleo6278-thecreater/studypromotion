@@ -39,6 +39,7 @@ test('과목별은 많은 순, 과목 없는 기록은 과목 없음', () => {
   const r = RecapCore.day(base(), '2026-12-20');
   assert.deepStrictEqual(r.subjects.map((s) => [s.name, s.minutes]), [['영어', 150], ['수학', 130], ['과목 없음', 32]]);
   assert.strictEqual(r.subjects[0].color, '#3fa774');
+  assert.deepStrictEqual(r.subjects.map((s) => s.week), [350, 190, 32]); // 최근 7일 합계 (19일 영어 200, 18일 수학 60)
   assert.strictEqual(r.subjects.reduce((a, s) => a + s.pct, 0) >= 99, true);
 });
 
@@ -51,6 +52,9 @@ test('하루 흐름: 첫·마지막 공부, 가장 긴 한 번, 집중 횟수, �
   assert.strictEqual(r.focusCount, 2);
   assert.strictEqual(r.lockMin, 60);
   assert.strictEqual(r.busy.name, '저녁');
+  assert.strictEqual(r.timeline.segs.length, 5); // 시각 있는 기록만, 그날 것만
+  assert.strictEqual(r.timeline.segs[0].from, at(20, 8, 40));
+  assert.strictEqual(r.timeline.midnight, at(20, 0));
 });
 
 test('해낸 것: 그날 할 일, 그날 체크한 범위(메모·묶음 제외), 복습', () => {
@@ -79,6 +83,10 @@ test('해낸 것: 그날 할 일, 그날 체크한 범위(메모·묶음 제외)
   assert.deepStrictEqual(r.topics.exams.map((e) => [e.name, e.count, e.vac]), [['겨울방학 목표', 1, true]]);
   assert.deepStrictEqual(r.review, { count: 3, again: 1, known: 2, pct: 67 });
   assert.strictEqual(r.tomorrow, 1);
+  // 다음 날을 부르는 말: 오늘 본 리캡은 '내일', 어제 리캡을 오늘 보면 '오늘'
+  assert.match(RecapCore.day(st, '2026-12-20', { today: '2026-12-20' }).line, /내일 할 일 1개/);
+  assert.match(RecapCore.day(st, '2026-12-20', { today: '2026-12-21' }).line, /오늘 할 일 1개/);
+  assert.doesNotMatch(RecapCore.day(st, '2026-12-20', { today: '2026-12-25' }).line, /할 일 1개/);
 });
 
 test('연속 학습일은 그날까지, 하루 시작 시각을 따른다', () => {
@@ -106,8 +114,8 @@ test('기록 없는 날은 empty, 한마디는 기록에 맞게', () => {
   const st = base();
   st.settings.dailyGoalMin = 600;
   st.sessions = st.sessions.filter((s) => s.endedAt < at(20, 0) || s.id === 'f2095');
-  assert.match(RecapCore.day(st, '2026-12-20').line, /3일째 이어서 공부하고 있어요/); // 목표는 못 채웠지만 연속일
+  assert.match(RecapCore.day(st, '2026-12-20').line, /3일째 이어서 공부했어요/); // 목표는 못 채웠지만 연속일
   st.sessions = st.sessions.filter((s) => s.id === 'f2095');
-  assert.match(RecapCore.day(st, '2026-12-20').line, /목표까지 9시간 35분 남았어요/);
+  assert.match(RecapCore.day(st, '2026-12-20').line, /목표까지 9시간 35분 모자랐어요/);
   assert.throws(() => RecapCore.day(base(), '12월 20일'));
 });

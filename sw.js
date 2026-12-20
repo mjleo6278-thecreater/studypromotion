@@ -49,6 +49,7 @@ const ASSETS = [
   './js/chatattach.js',
   './js/season.js',
   './js/ot.js',
+  './js/recapday.js',
   './js/story.js',
   // 업데이트 이야기(컷씬). 목록은 cutscene/index.html의 스크립트와 같아야 한다 (tools/build.js가 확인)
   './cutscene/index.html',
