@@ -185,6 +185,7 @@
   function closeTopOverlay() {
     if (window.Story && window.Story.back()) return true; // 업데이트 이야기(화면 전체, js/story.js)
     if (window.Promo && window.Promo.back()) return true; // 시험범위 프로모션 장면 (js/promo.js)
+    if (window.Recap && window.Recap.back()) return true; // 하루·연말 리캡 (js/recap.js)
     if (window.OT && window.OT.back()) return true; // 방학 준비 카드·홈 짚어 주기 (js/ot.js)
     const askDlg = $('#ask');
     if (!askDlg.hidden) { if (!askDlg.dataset.mustChoose) $('#ask-cancel').click(); return true; }
