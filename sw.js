@@ -35,6 +35,7 @@ const ASSETS = [
   './js/board.js',
   './js/promo.js',
   './js/recap.js',
+  './js/recapyear.js',
   './js/lock.js',
   './js/stopwatch.js',
   './js/timetable.js',

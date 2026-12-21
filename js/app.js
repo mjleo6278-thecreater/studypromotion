@@ -468,6 +468,7 @@
     if (window.Group) window.Group.renderHome(); // '우리 그룹' 칸 (js/group.js)
     if (window.Season) window.Season.renderHome(); // '겨울방학'·'겨울 시즌' 칸 (js/season.js)
     if (window.OT) window.OT.renderHome(); // '방학 준비하기' 띠 (js/ot.js)
+    if (window.RecapYear) window.RecapYear.renderHome(); // 12월 31일 ~ 1월 31일 '나의 기보' 연말 리캡 칸 (js/recapyear.js)
   }
 
   // 시험마다 오늘 아침 남은 양을 기록해 둔다 (그래야 오늘 한 양·오늘 남은 양이 맞다)
@@ -1448,6 +1449,7 @@
 
   /* ---------- 통계 ---------- */
   function renderStats() {
+    if (window.RecapYear) window.RecapYear.renderStats(); // 통계 탭 맨 위 '나의 기보 다시 보기' (js/recapyear.js)
     const st = store.get();
     const days = Stats.lastNDays(st.sessions, now(), 7);
     const max = Math.max(60, ...days.map((d) => d.minutes));

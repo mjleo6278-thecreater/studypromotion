@@ -171,7 +171,214 @@
     return '오늘도 한 칸 전진했어요.' + tail;
   }
 
-  const api = { day, line, PARTS };
+  /* ---------- 연말 리캡 '2026 나의 기보' (RecapCore.year) ----------
+   *  그해 첫 기록 날부터 오늘(또는 12월 31일)까지. 앱이 2026-11-07에 생겨서 2026년은 길어야 54일.
+   *  보이는 때(yearWindow): 그해 12월 31일 ~ 다음 해 1월 31일은 홈 칸 + 처음 한 번, 그 뒤엔 통계 탭에서 다시 보기만.
+   */
+  const DAY_MS = 864e5;
+  const utcOf = (k) => Date.parse(k + 'T00:00:00Z');
+  const keyOfUTC = (t) => new Date(t).toISOString().slice(0, 10);
+  const daysBetween = (a, b) => Math.round((utcOf(b) - utcOf(a)) / DAY_MS);
+  const addKey = (k, n) => keyOfUTC(utcOf(k) + n * DAY_MS);
+  const weekdayOf = (k) => (new Date(utcOf(k)).getUTCDay() + 6) % 7; // 월 0 ~ 일 6
+
+  // 지금(now)에 볼 연말 리캡: { year, home } (home: 홈 칸·처음 한 번 띄우는 때)
+  function yearWindow(now) {
+    const k = Stats.dayKey(now != null ? now : Date.now());
+    const y = +k.slice(0, 4), md = k.slice(5);
+    if (md === '12-31') return { year: y, home: true };
+    return { year: y - 1, home: md <= '01-31' };
+  }
+
+  // 시각 → 하루 안의 분 (새벽 4시를 하루의 시작으로 봐서 새벽 1시 끝 > 밤 11시 끝)
+  const todOf = (t) => { const d = new Date(t); return d.getHours() * 60 + d.getMinutes(); };
+  const late = (m) => (m - 240 + 1440) % 1440;
+
+  // 올해의 말: 공부 모양으로 고르는 체스 말 하나 (기준은 Claude가 정한 안, 2026-12-21 사용자 '추천안대로')
+  //  폰 꾸준형 = 공부한 날 / 함께한 날 ≥ 80% · 나이트 몰아치기형 = 날마다 공부 시간이 들쭉날쭉(변동계수 ≥ 0.6)
+  //  비숍 밤 공부형 = 밤 10시 ~ 새벽 5시 공부 ≥ 30% · 룩 한 번에 오래 = 잰 기록(타이머·스톱워치·잠금) 한 번 평균 ≥ 60분
+  //  퀸 만능형 = 위 넷 중 셋 이상. 셋이 안 되면 기준에 가장 가까운(넘은) 말
+  const PIECE_INFO = {
+    pawn: { name: '폰', kind: '꾸준형' },
+    knight: { name: '나이트', kind: '몰아치기형' },
+    bishop: { name: '비숍', kind: '밤 공부형' },
+    rook: { name: '룩', kind: '한 번에 오래' },
+    queen: { name: '퀸', kind: '만능형' },
+  };
+  function pieceOf(m) {
+    const fm = Stats.formatMinutes;
+    const sc = {
+      pawn: m.span ? (m.studied / m.span) / 0.8 : 0,
+      knight: m.cv / 0.6,
+      bishop: m.timed ? m.nightShare / 0.3 : 0,
+      rook: m.measuredCount ? m.avgSession / 60 : 0,
+    };
+    const strong = Object.keys(sc).filter((k) => sc[k] >= 1);
+    let id = strong.length >= 3 ? 'queen' : Object.keys(sc).reduce((a, k) => (sc[k] > sc[a] ? k : a), 'pawn');
+    const text = {
+      pawn: `함께한 ${m.span}일 중 ${m.studied}일을 공부했어요. 매일 한 칸씩 전진했어요.`,
+      knight: m.bigDays > 0 ? `쉬는 날도 있었지만, 한 번 뛰면 크게 뛰었어요. 평소의 두 배 넘게 한 날 ${m.bigDays}일.` : '쉬는 날도 있었지만, 한 번 뛰면 크게 뛰었어요.',
+      bishop: `밤 10시가 넘어서 한 공부가 ${Math.round(m.nightShare * 100)}%예요. 밤에 대각선으로 길게 뻗었어요.`,
+      rook: `한 번 앉으면 평균 ${fm(Math.round(m.avgSession))} 이어서 했어요. 곧게 밀고 나갔어요.`,
+      queen: `꾸준함·몰아치기·밤 공부·긴 집중 중 ${strong.length}가지가 모두 강했어요. 어디로든 움직이는 퀸이에요.`,
+    }[id];
+    return Object.assign({ id, text, strong, scores: sc }, PIECE_INFO[id]);
+  }
+
+  function year(state, y, now) {
+    state = state || {};
+    y = +y;
+    const y0 = y + '-01-01', y1 = y + '-12-31';
+    const today = Stats.dayKey(now != null ? now : Date.now());
+    const last = today < y1 ? today : y1;
+    const inRange = (k) => k >= y0 && k <= last;
+    const subjects = state.subjects || [];
+    const subjectOf = (id) => subjects.find((x) => x.id === id) || null;
+    const sessions = (state.sessions || []).filter((s) => s && s.endedAt && +s.minutes > 0 && inRange(Stats.dayKey(s.endedAt)));
+    const reviews = (state.reviewLog || []).filter((r) => r && r.at && inRange(Stats.dayKey(r.at)));
+    if (!sessions.length) return { year: y, empty: true, total: 0, studied: 0, short: true };
+
+    const byDay = {};
+    sessions.forEach((s) => { const k = Stats.dayKey(s.endedAt); byDay[k] = (byDay[k] || 0) + +s.minutes; });
+    let from = Object.keys(byDay).sort()[0];
+    reviews.forEach((r) => { const k = Stats.dayKey(r.at); if (k < from) from = k; });
+    const to = last;
+    const span = daysBetween(from, to) + 1;
+    const total = Math.round(sessions.reduce((a, s) => a + +s.minutes, 0));
+    const kinds = { measured: 0, hand: 0 };
+    sessions.forEach((s) => { const k = kindOf(s); kinds[k === 'manual' || k === 'done' ? 'hand' : 'measured'] += +s.minutes; });
+    const dayKeys = Object.keys(byDay).filter((k) => byDay[k] > 0).sort();
+    const studied = dayKeys.length;
+
+    // 공부한 날 달력 (함께한 날마다 한 칸, 많이 한 날일수록 밝게: 가장 많이 한 날의 1/4·1/2·3/4 기준)
+    const max = Math.max(...dayKeys.map((k) => byDay[k]));
+    const level = (m) => (m <= 0 ? 0 : m >= max * 0.75 ? 4 : m >= max * 0.5 ? 3 : m >= max * 0.25 ? 2 : 1);
+    const days = [];
+    for (let k = from; k <= to; k = addKey(k, 1)) days.push({ key: k, minutes: Math.round(byDay[k] || 0), level: level(byDay[k] || 0), wd: weekdayOf(k) });
+    // 가장 길게 이어 간 연속
+    let run = 0, runFrom = null, streak = { days: 0, from: null, to: null };
+    days.forEach((d) => {
+      if (d.minutes > 0) { if (!run) runFrom = d.key; run++; if (run > streak.days) streak = { days: run, from: runFrom, to: d.key }; } else run = 0;
+    });
+
+    // 과목 (5개까지, 나머지는 '그 밖')
+    const bySub = {};
+    sessions.forEach((s) => { const k = s.subjectId && subjectOf(s.subjectId) ? s.subjectId : 'none'; bySub[k] = (bySub[k] || 0) + +s.minutes; });
+    const subList = Object.keys(bySub).map((k) => {
+      const sb = k === 'none' ? null : subjectOf(k);
+      return { id: k === 'none' ? null : k, name: sb ? sb.name : '과목 없음', color: sb ? sb.color : null, minutes: Math.round(bySub[k]) };
+    }).sort((a, b) => b.minutes - a.minutes || a.name.localeCompare(b.name));
+    const top = subList.slice(0, 5);
+    const restMin = subList.slice(5).reduce((a, x) => a + x.minutes, 0);
+    if (restMin > 0) top.push({ id: '__rest', name: '그 밖', color: null, minutes: restMin, rest: subList.length - 5 });
+    top.forEach((x) => { x.pct = total ? Math.round((x.minutes / total) * 100) : 0; });
+
+    // 시간대: 시각 있는 기록을 시간(0~23시)마다 나눔
+    const hours = new Array(24).fill(0);
+    let timed = 0, early = null, lateEnd = null;
+    const ms = { count: 0, sum: 0 };
+    sessions.forEach((s) => {
+      const k = kindOf(s);
+      if (k === 'focus' || k === 'stopwatch' || k === 'lock') { ms.count++; ms.sum += +s.minutes; }
+      const span2 = Stats.sessionSpan(s);
+      if (!span2) return;
+      const [a, b] = span2;
+      for (let t = a; t < b;) {
+        const d = new Date(t);
+        const next = Math.min(b, new Date(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours() + 1).getTime());
+        hours[d.getHours()] += (next - t) / 60000;
+        t = next;
+      }
+      timed += (b - a) / 60000;
+      const st = todOf(a), en = todOf(b);
+      if (early === null || late(st) < late(early)) early = st;
+      if (lateEnd === null || late(en) > late(lateEnd)) lateEnd = en;
+    });
+    let peak = null;
+    if (timed > 0) {
+      for (let h = 0; h < 24; h++) {
+        const v = hours[h] + hours[(h + 1) % 24];
+        if (!peak || v > peak.minutes) peak = { from: h, to: (h + 2) % 24, minutes: v };
+      }
+      peak.pct = Math.round((peak.minutes / timed) * 100);
+      peak.minutes = Math.round(peak.minutes);
+    }
+    const night = [22, 23, 0, 1, 2, 3, 4].reduce((a, h) => a + hours[h], 0);
+
+    // 가장 많이 한 날
+    const bestKey = dayKeys.reduce((a, k) => (byDay[k] > byDay[a] ? k : a), dayKeys[0]);
+    const tl = Stats.dayTimeline(sessions, bestKey);
+    const bSub = {};
+    sessions.forEach((s) => { if (Stats.dayKey(s.endedAt) === bestKey) { const k = s.subjectId && subjectOf(s.subjectId) ? s.subjectId : 'none'; bSub[k] = (bSub[k] || 0) + +s.minutes; } });
+    const bTop = Object.keys(bSub).sort((a, b) => bSub[b] - bSub[a])[0];
+    const bSb = bTop && bTop !== 'none' ? subjectOf(bTop) : null;
+    // 그날 가장 가까웠던 시험 (30일 안, 방학 목표는 빼고)
+    let exam = null;
+    (state.exams || []).forEach((e) => {
+      if (!e || e.vac) return;
+      const dates = [];
+      if (isKey(e.date)) dates.push(e.date);
+      if (e.multi) (state.topics || []).forEach((n) => { if (n && n.examId === e.id && isKey(n.examDate)) dates.push(n.examDate); });
+      dates.filter((d) => d >= bestKey).forEach((d) => {
+        const dd = daysBetween(bestKey, d);
+        if (dd <= 30 && (!exam || dd < exam.dday)) exam = { name: e.name || '시험', dday: dd };
+      });
+    });
+    // 그날 흐름: 시각 있는 기록 조각 (그날 0시부터 몇 시간째인지. 하루 시작 시각이 새벽이면 24를 넘을 수 있음)
+    const [by, bm, bd] = bestKey.split('-').map(Number);
+    const mid = new Date(by, bm - 1, bd).getTime(), d0 = mid + Stats.dayOffset(), d1 = new Date(by, bm - 1, bd + 1).getTime() + Stats.dayOffset();
+    const segs = [];
+    sessions.forEach((s) => {
+      const sp = Stats.sessionSpan(s);
+      if (!sp) return;
+      const a = Math.max(sp[0], d0), b = Math.min(sp[1], d1);
+      if (b > a) segs.push({ from: Math.round(((a - mid) / 3600000) * 1000) / 1000, to: Math.round(((b - mid) / 3600000) * 1000) / 1000, subjectId: s.subjectId || null });
+    });
+    segs.sort((x, z) => x.from - z.from);
+    const best = {
+      key: bestKey, minutes: Math.round(byDay[bestKey]), wd: weekdayOf(bestKey), segs,
+      untimed: Math.round(tl.untimed || 0),
+      subject: bTop ? { name: bSb ? bSb.name : '과목 없음', color: bSb ? bSb.color : null, minutes: Math.round(bSub[bTop]) } : null,
+      exam,
+    };
+
+    // 공부 말고도 전진한 것
+    const doneIn = (x) => x && x.done && x.doneAt && inRange(Stats.dayKey(x.doneAt));
+    const topicsAll = state.topics || [];
+    const parents = new Set(topicsAll.map((n) => n && n.parentId).filter(Boolean));
+    const done = {
+      reviews: reviews.length,
+      tasks: (state.tasks || []).filter(doneIn).length,
+      topics: topicsAll.filter((n) => n && n.kind !== 'note' && !parents.has(n.id) && doneIn(n)).length,
+      promotions: (state.exams || []).filter((e) => e && e.promotedAt && inRange(Stats.dayKey(e.promotedAt))).length,
+    };
+
+    // 올해의 말
+    const mins = dayKeys.map((k) => byDay[k]);
+    const mean = total / studied;
+    const sd = Math.sqrt(mins.reduce((a, m) => a + (m - mean) * (m - mean), 0) / studied);
+    const m = {
+      span, studied, cv: mean ? sd / mean : 0,
+      bigDays: mins.filter((x) => x >= Math.max(mean * 2, 120)).length,
+      timed, nightShare: timed ? night / timed : 0,
+      measuredCount: ms.count, avgSession: ms.count ? ms.sum / ms.count : 0,
+    };
+
+    return {
+      year: y, empty: false, from, to, span, total, studied,
+      measured: Math.round(kinds.measured), hand: Math.round(kinds.hand),
+      avg: Math.round(total / studied), games: Math.floor(total / 30),
+      days, max: Math.round(max), streak,
+      subjects: top, topSubject: subList[0],
+      hours: hours.map((x) => Math.round(x)), timed: Math.round(timed), peak,
+      earliest: early, latest: lateEnd,
+      best, done,
+      piece: studied >= 3 ? pieceOf(m) : null,
+      short: studied < 3,
+    };
+  }
+
+  const api = { day, line, PARTS, year, yearWindow, PIECE_INFO };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.RecapCore = api;
 })(typeof window !== 'undefined' ? window : globalThis);
