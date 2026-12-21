@@ -1,4 +1,4 @@
-// 5.1 인강 강좌 진도표 (js/scope.js): 강좌 = 과목 카드 아래 항목, 강 = 그 아래, 단계 칸 = 잎
+// 5.2 인강 강좌 진도표 (js/scope.js): 강좌 = 과목 카드 아래 항목, 강 = 그 아래, 단계 칸 = 잎
 const test = require('node:test');
 const assert = require('node:assert');
 const Scope = require('../js/scope.js');

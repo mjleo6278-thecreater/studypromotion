@@ -506,7 +506,7 @@
       kidsOf('root:' + ex.id).forEach((card) => {
         if (sx && !sx.open.has(card.id)) return;
         const items = [];
-        // 인강 강좌(5.1)는 단계 칸 대신 지금 들을 강 하나 (Scope.walkWork)
+        // 인강 강좌(5.2)는 단계 칸 대신 지금 들을 강 하나 (Scope.walkWork)
         Scope.walkWork(index, card, (n, path) => {
           const lec = kidsOf(n.id).length > 0;
           if (!lec && Scope.leafPct(n) >= 100) return;

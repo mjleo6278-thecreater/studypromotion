@@ -261,7 +261,7 @@
     const used = cards.filter((c) => c.kind !== 'note').map((c) => c.title);
     const first = !used.length;
     const ex = exam();
-    // 방학 목표: 빈 화면에서 바로 목표 종류를 고른다 (줄글 창 대신, 5.1)
+    // 방학 목표: 빈 화면에서 바로 목표 종류를 고른다 (줄글 창 대신, 5.2)
     const vacPick = ex && ex.vac && window.Course ? `<div class="vac-pick${first ? ' first' : ''}">
         ${first ? '<h3>방학에 무엇을 끝낼까요?</h3><p class="muted small">고르면 이름과 수만 적어요. 칸이 저절로 생기고, 하나씩 체크해서 다 끝내면 프로모션!</p>' : '<h3>＋ 목표 넣기</h3>'}
         <div class="vac-kinds">
@@ -304,7 +304,7 @@
   }
 
   function itemHtml(n, index, depth) {
-    // 인강 강좌(5.1)는 강 × 단계 진도표로 (js/course.js)
+    // 인강 강좌(5.2)는 강 × 단계 진도표로 (js/course.js)
     if (window.Course && Scope.isCourse(n)) return window.Course.itemHtml(n, index, { depth, board: mode !== 'list', onlyLeft });
     const kids = index.get(n.id) || [];
     const p = Scope.progress(st().topics, n.id, index);
@@ -493,7 +493,7 @@
     const el = $('#board-pace');
     el.classList.toggle('hint', !plan); // 안내만 있는 띠는 전체 화면 보드에서 숨긴다
     if (!plan) {
-      el.hidden = !(p.total && !p.timeTotal) || !!(exam() && exam().vac); // 방학 목표는 시험 말투 안내를 빼고 (5.1)
+      el.hidden = !(p.total && !p.timeTotal) || !!(exam() && exam().vac); // 방학 목표는 시험 말투 안내를 빼고 (5.2)
       el.innerHTML = el.hidden ? '' : `<div class="bp-row"><span>${A.ic('timer')} 항목 옆 시계 버튼을 눌러 걸리는 시간을 적으면, 시험까지 하루에 몇 시간씩 해야 하는지 계산해 드려요.</span></div>`;
       return;
     }

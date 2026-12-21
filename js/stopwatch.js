@@ -365,7 +365,7 @@
       let day = null;
       kidsOf('root:' + ex.id).filter((c) => c.kind !== 'note' && c.title === subj.name && (!sx || sx.open.has(c.id))).forEach((card) => {
         if (sx && !day) day = sx.dayOf(card.id);
-        // 인강 강좌(5.1)는 단계 칸 대신 지금 들을 강 하나 (Scope.walkWork)
+        // 인강 강좌(5.2)는 단계 칸 대신 지금 들을 강 하나 (Scope.walkWork)
         Scope.walkWork(index, card, (n, path) => {
           if (skip.has(n.id)) return;
           if (!kidsOf(n.id).length && Scope.leafPct(n) >= 100) return;

@@ -180,7 +180,7 @@
   }
 
   /* ---------- 방학 목표 ---------- */
-  // 방학 목표 만들기 (5.1): 줄글 창 대신 범위 탭의 '겨울방학 목표'를 바로 열고 목표 종류를 고른다 (js/course.js)
+  // 방학 목표 만들기 (5.2): 줄글 창 대신 범위 탭의 '겨울방학 목표'를 바로 열고 목표 종류를 고른다 (js/course.js)
   function openGoals() {
     const vac = W.vacOf(store.get().settings);
     if (!vac) return openVac();
