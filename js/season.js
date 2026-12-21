@@ -257,7 +257,7 @@
       html = `<div class="wv-big"><b>겨울방학 끝!</b><span>${vac.days}일 동안 ${fmt(r.total)} · 공부한 날 ${r.days}일</span></div>${goalRow(st)}`;
     }
     html += `<div class="wv-actions">${ph.phase === 'before' ? '' : `<button class="btn sm${ph.phase === 'after' ? ' primary' : ''}" type="button" data-wv="report">${ph.phase === 'after' ? '방학 결산 카드' : '지금까지 결산'}</button>`}` +
-      `<a class="btn sm" href="#season" data-go="season">주마다 돌아보기</a><button class="btn link sm" type="button" data-wv="vac">날짜·목표 바꾸기</button></div>`;
+      `<a class="btn sm" href="#season" data-go="season">겨울 시즌 보기</a><button class="btn link sm" type="button" data-wv="vac">날짜·목표 바꾸기</button></div>`;
     el.innerHTML = html;
   }
 
