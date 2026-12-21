@@ -365,14 +365,12 @@
       let day = null;
       kidsOf('root:' + ex.id).filter((c) => c.kind !== 'note' && c.title === subj.name && (!sx || sx.open.has(c.id))).forEach((card) => {
         if (sx && !day) day = sx.dayOf(card.id);
-        (function walk(n, path) {
-          const ks = kidsOf(n.id).filter((k) => k.kind !== 'note');
-          if (!ks.length) {
-            if (n !== card && Scope.leafPct(n) < 100 && !skip.has(n.id)) items.push({ n, card, path });
-            return;
-          }
-          ks.forEach((k) => walk(k, n === card ? [] : path.concat(n.title)));
-        })(card, []);
+        // 인강 강좌(5.1)는 단계 칸 대신 지금 들을 강 하나 (Scope.walkWork)
+        Scope.walkWork(index, card, (n, path) => {
+          if (skip.has(n.id)) return;
+          if (!kidsOf(n.id).length && Scope.leafPct(n) >= 100) return;
+          items.push({ n, card, path });
+        });
       });
       if (items.length) groups.push({ exam: ex, items, day });
     }
@@ -434,7 +432,7 @@
           let it = null;
           groups.some((g) => (it = g.items.find((x) => x.n.id === pick.slice(6))));
           // 범위에서 타이머를 켤 때와 같은 이름(‘과목 · 항목’)으로 남긴다. 멈추면 이 범위를 끝냈는지 묻는다
-          if (it) extra = { label: `${it.card.title} · ${it.n.title}`, topicId: it.n.id };
+          if (it) extra = { label: Scope.labelOf(store.get().topics, it.n.id), topicId: it.n.id };
         }
       }
       if (sw.running) return; // 고르는 동안 다른 창에서 이미 시작함

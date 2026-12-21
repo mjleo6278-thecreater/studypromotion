@@ -180,28 +180,19 @@
   }
 
   /* ---------- 방학 목표 ---------- */
+  // 방학 목표 만들기 (5.1): 줄글 창 대신 범위 탭의 '겨울방학 목표'를 바로 열고 목표 종류를 고른다 (js/course.js)
   function openGoals() {
     const vac = W.vacOf(store.get().settings);
     if (!vac) return openVac();
-    openDlg({
-      title: '방학 목표 만들기', ok: '만들기',
-      body: `<p class="muted small wv-help">한 줄에 목표 하나씩 적어요. 줄 앞을 띄우면 그 목표의 작은 단계가 돼요. 범위처럼 하나씩 체크하고, 모두 끝내면 프로모션!</p>
-        <textarea id="wv-goals" rows="8" maxlength="4000" spellcheck="false" placeholder="${esc('수학 기출 3회독\n  수1\n  수2\n영어 단어 2000개\n스페인어 DELE B1 준비')}"></textarea>
-        <p class="muted small">방학 마지막 날(${dayLabel(vac.end)})을 마감으로 둬요. 범위 탭에서 언제든 고칠 수 있어요.</p>`,
-      focus: '#wv-goals',
-      submit: () => {
-        const tree = Scope.parseOutline($('#wv-goals').value);
-        if (!tree.length) { setErr('목표를 한 줄 이상 적어 주세요.'); return false; }
-        const id = App.uid();
-        store.update((s) => {
-          s.exams.push({ id, name: '겨울방학 목표', date: vac.end, vac: true, createdAt: Date.now() });
-          s.activeExamId = id;
-          Scope.addOutline(s.topics, id, tree, App.uid);
-        }, { undoable: true });
-        toast(`방학 목표 ${tree.length}개를 만들었어요`, { action: '범위에서 보기', onAction: () => App.go('board') });
-        return true;
-      },
-    });
+    let ex = W.vacExam(store.get());
+    if (!ex) {
+      const id = App.uid();
+      store.update((s) => { s.exams.push({ id, name: '겨울방학 목표', date: vac.end, vac: true, createdAt: Date.now() }); s.activeExamId = id; }, { undoable: true });
+      ex = W.vacExam(store.get());
+    } else store.update((s) => { s.activeExamId = ex.id; });
+    App.go('board');
+    if (root.Board && root.Board.mode !== 'list') root.Board.setMode('list');
+    if (root.Course) setTimeout(() => root.Course.openGoals(ex.id), 120);
   }
   function goalRow(st) {
     const ex = W.vacExam(st);

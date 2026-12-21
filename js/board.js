@@ -260,9 +260,25 @@
   function pickerHtml(cards) {
     const used = cards.filter((c) => c.kind !== 'note').map((c) => c.title);
     const first = !used.length;
+    const ex = exam();
+    // 방학 목표: 빈 화면에서 바로 목표 종류를 고른다 (줄글 창 대신, 5.1)
+    const vacPick = ex && ex.vac && window.Course ? `<div class="vac-pick${first ? ' first' : ''}">
+        ${first ? '<h3>방학에 무엇을 끝낼까요?</h3><p class="muted small">고르면 이름과 수만 적어요. 칸이 저절로 생기고, 하나씩 체크해서 다 끝내면 프로모션!</p>' : '<h3>＋ 목표 넣기</h3>'}
+        <div class="vac-kinds">
+          <button type="button" class="vac-kind" data-vac-kind="course"><b>인강 강좌</b><small>강마다 듣기·복습·교재</small></button>
+          <button type="button" class="vac-kind" data-vac-kind="book"><b>교재·개념서</b><small>단원마다 체크</small></button>
+          <button type="button" class="vac-kind" data-vac-kind="rounds"><b>기출 n회독</b><small>회독마다 체크</small></button>
+          <button type="button" class="vac-kind" data-vac-kind="words"><b>단어 n개</b><small>100개씩 나눠서</small></button>
+        </div>
+        <p class="muted small vac-free">직접 쓰려면 아래에 과목(묶음)을 만들고 한 줄씩 적어요.</p>
+      </div>` : '';
+    if (vacPick) return vacPick + pickerInner(used, false, true);
+    return pickerInner(used, first);
+  }
+  function pickerInner(used, first, vac) {
     const sugg = subjectSuggestions(used).slice(0, 12);
     return `<div class="subj-picker${first ? ' first' : ''}" id="subj-picker">
-      <h3>${first ? '어떤 과목을 준비하나요?' : '＋ 과목 추가'}</h3>
+      <h3>${first ? '어떤 과목을 준비하나요?' : vac ? '직접 쓰기: ＋ 과목(묶음)' : '＋ 과목 추가'}</h3>
       ${first ? '<p class="muted small">과목을 고른 다음, 과목마다 공부할 내용을 하나씩 적어 보세요. 국어 › 비문학 › 수특 1강 › 분석처럼 단계를 나누고 싶으면 항목 옆 <b>＋</b>를 눌러 그 아래에 넣으면 돼요.</p>' : ''}
       ${sugg.length ? `<div class="sas-chips">${sugg.map((n) => `<button type="button" class="chip sas-chip" data-subject-add="${esc(n)}">＋ ${esc(n)}</button>`).join('')}</div>` : ''}
       <form class="sas-form" data-subject-form><input class="sas-input" data-keep="subject" placeholder="과목 이름 직접 입력" maxlength="40" autocomplete="off" aria-label="과목 이름"><button class="btn" type="submit">추가</button></form>
@@ -276,9 +292,10 @@
       : pc ? (pc.days > 0 ? `하루 ${pc.perDay}개씩` : `남은 ${pc.perDay}개`) : '';
     return `<div class="sl-head">
       <div class="sl-prog"><span class="pawn-track" aria-label="전체 진행률 ${p.pct}%">${A.pawnTrack(p.pct)}</span>
-        <b>${sx && sx.closed && sx.open.size ? `남은 ${sx.open.size}과목 ` : ''}${p.total ? (p.timeTotal ? `${p.pct}% · 남은 ${fm(p.timeLeft)}` : `${p.done}/${p.total} · ${p.pct}%`) : '아직 공부할 내용이 없어요'}</b>${pace ? `<span class="sl-pace">${pace}</span>` : ''}</div>
+        <b>${sx && sx.closed && sx.open.size ? `남은 ${sx.open.size}과목 ` : ''}${p.total ? (p.timeTotal ? `${p.pct}% · 남은 ${fm(p.timeLeft)}` : `${p.done}/${p.total} · ${p.pct}%`) : info.vac ? '아직 목표가 없어요' : '아직 공부할 내용이 없어요'}</b>${pace ? `<span class="sl-pace">${pace}</span>` : ''}</div>
       <div class="sl-actions">
-        <button class="chip" type="button" data-list-act="add-subject">＋ 과목</button>
+        ${info.vac ? '<button class="chip" type="button" data-list-act="goal">＋ 목표</button>' : '<button class="chip" type="button" data-list-act="add-subject">＋ 과목</button>'}
+        <button class="chip" type="button" data-list-act="course">＋ 인강 강좌</button>
         <button class="chip" type="button" data-list-act="paste">목록 붙여넣기</button>
         <button class="chip" type="button" data-list-act="undo"${store.canUndo() ? '' : ' disabled'}>${A.ic('undo')}되돌리기</button>
         ${p.total ? `<label class="chip sl-left"><input type="checkbox" id="sl-only-left"${onlyLeft ? ' checked' : ''}> 남은 것만</label>` : ''}
@@ -287,6 +304,8 @@
   }
 
   function itemHtml(n, index, depth) {
+    // 인강 강좌(5.1)는 강 × 단계 진도표로 (js/course.js)
+    if (window.Course && Scope.isCourse(n)) return window.Course.itemHtml(n, index, { depth, board: mode !== 'list', onlyLeft });
     const kids = index.get(n.id) || [];
     const p = Scope.progress(st().topics, n.id, index);
     if (onlyLeft && p.state === 'all') return '';
@@ -430,7 +449,9 @@
     // 여러 날에 나눠 보는 시험: D-day는 다음 일차, 진행률·시간 계획은 아직 안 본 과목만 (scope.js)
     sx = ex && ex.multi ? Scope.examState(ex, s.topics, Scope.dayKeyOf(now)) : null;
     const p = ex ? Scope.progressOf(s.topics, ex, now) : Scope.examProgress(s.topics, examId);
-    const dd = ex ? Scope.examLabel(ex, s.topics, now) : '';
+    // 방학 목표는 시험 대신 개학까지 (방학 마지막 날 다음 날이 개학)
+    const vdays = ex && ex.vac ? Scope.daysUntil(ex.date, now) : null;
+    const dd = ex && ex.vac ? (vdays == null || isNaN(vdays) ? '' : vdays >= 0 ? `개학 D-${vdays + 1}` : '방학 끝') : ex ? Scope.examLabel(ex, s.topics, now) : '';
     const near = sx ? (sx.next || sx.todayDay || { date: ex.date }).date : ex && ex.date;
     const untilNear = Scope.daysUntil(near, now);
     $('#bb-dday').textContent = dd;
@@ -459,7 +480,7 @@
       <span class="f-hard${count('hard') ? '' : ' zero'}">! 어려움 ${count('hard')}</span>
       <span class="f-review${count('review') ? '' : ' zero'}">↻ 다시 보기 ${count('review')}</span>
       <label class="bl-toggle"><input type="checkbox" id="bl-only-left"${onlyLeft ? ' checked' : ''}> 남은 것만</label>` : '';
-    return { p, plan, pc };
+    return { p, plan, pc, vac: !!(ex && ex.vac) };
   }
 
   // 오늘 공부한 시간(분): 홈 '오늘 공부'와 같은 값 (기록 + 지금 재는 스톱워치). '오늘 한 양'은 이 시간까지만 센다
@@ -472,7 +493,7 @@
     const el = $('#board-pace');
     el.classList.toggle('hint', !plan); // 안내만 있는 띠는 전체 화면 보드에서 숨긴다
     if (!plan) {
-      el.hidden = !(p.total && !p.timeTotal);
+      el.hidden = !(p.total && !p.timeTotal) || !!(exam() && exam().vac); // 방학 목표는 시험 말투 안내를 빼고 (5.1)
       el.innerHTML = el.hidden ? '' : `<div class="bp-row"><span>${A.ic('timer')} 항목 옆 시계 버튼을 눌러 걸리는 시간을 적으면, 시험까지 하루에 몇 시간씩 해야 하는지 계산해 드려요.</span></div>`;
       return;
     }
@@ -720,9 +741,12 @@
 
   /* ---------- 체크·접기·추가·이름 바꾸기 ---------- */
   cardsEl.addEventListener('click', (e) => {
+    if (window.Course && window.Course.onBoardClick(e)) return; // 인강 강좌 진도표의 칸·펼치기·시작 (js/course.js)
     if (e.target.closest('[data-past-toggle]')) { pastOpen = !pastOpen; render(); return; }
     const sub = e.target.closest('[data-subject-add]');
     if (sub) { addSubjectCards([sub.dataset.subjectAdd]); return; }
+    const vk = e.target.closest('[data-vac-kind]');
+    if (vk && window.Course) { window.Course.openGoals(examId, vk.dataset.vacKind); return; }
     const la = e.target.closest('[data-list-act]');
     if (la && la.tagName === 'BUTTON') {
       const act = la.dataset.listAct;
@@ -731,6 +755,8 @@
         if (pk) { pk.scrollIntoView({ block: 'center' }); const inp = pk.querySelector('input'); if (inp) inp.focus({ preventScroll: true }); }
       } else if (act === 'paste') openPaste();
       else if (act === 'undo') undo();
+      else if (act === 'course' && window.Course) window.Course.openAdd({ examId });
+      else if (act === 'goal' && window.Course) window.Course.openGoals(examId);
       return;
     }
     const chk = e.target.closest('[data-check]');
@@ -1242,7 +1268,10 @@
       if (sib.length > 1) html += `<p class="pm-tip">${tip}</p>`;
     } else {
       const p = Scope.progress(st().topics, id, index);
-      html += mItem('add', isCard ? '공부할 내용 추가' : '하위 항목 추가');
+      const crs = Scope.isCourse(n);
+      if (crs) html += mItem('course-edit', '강좌 고치기', { hint: '강 수·할 일·마감' });
+      else html += mItem('add', isCard ? '공부할 내용 추가' : '하위 항목 추가');
+      if (isCard && window.Course) html += mItem('course-add', '＋ 인강 강좌 넣기');
       html += mItem('rename', '이름 바꾸기');
       if (!hasKids) html += mItem('time', '소요시간·진행률');
       const on = Object.keys(FLAG_INFO).filter((k) => n.flags && n.flags[k]).map((k) => FLAG_INFO[k].icon).join(' ');
@@ -1354,16 +1383,21 @@
     }
     closeMenu();
     if (act === 'add') openAdd(id);
+    else if (act === 'course-edit' && window.Course) window.Course.openEdit(id);
+    else if (act === 'course-add' && window.Course) window.Course.openAdd({ examId, subject: n.title });
     else if (act === 'time') openTime(id);
     else if (act === 'rename') {
       const el = cardsEl.querySelector(`[data-rename="${CSS.escape(id)}"]`);
       if (el) startRename(id, el);
     } else if (act === 'uncheck-all') {
       creditToast(mutateDone((s) => Scope.setDone(s.topics, id, false)));
+    } else if (act === 'focus' && Scope.isCourse(n) && window.Course) {
+      const next = Scope.courseNext(st().topics, id, 1)[0];
+      window.Course.focusLecture(next ? next.id : id);
     } else if (act === 'focus') {
       let card = n;
       while (card.parentId) card = byId(card.parentId);
-      A.focusOn({ label: card.id === n.id ? n.title : `${card.title} · ${n.title}`, subjectName: card.title, topicId: n.id });
+      A.focusOn({ label: Scope.labelOf(st().topics, n.id), subjectName: card.title, topicId: n.id });
     } else if (act === 'to-task') {
       // 스터디 플래너의 오늘·내일·고른 날에 할 일로 (js/planner.js). 끝내면 이 범위에도 체크된다
       if (window.Planner) { window.Planner.placeTopic(n.id); return; }
