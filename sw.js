@@ -4,7 +4,7 @@
  *   앱이 새로고침된다(쓰는 중이면 '새 버전' 안내 띠). 그래서 배포할 때마다 CACHE 버전을 꼭 올린다.
  *   (tools/build.js가 배포본의 CACHE 이름 끝에 파일 내용 해시를 붙여, 깜빡해도 새 파일이 전달되게 한다.)
  */
-const CACHE = 'studypromotion-v97';
+const CACHE = 'studypromotion-v98';
 const ASSETS = [
   './',
   './index.html',
@@ -14,6 +14,7 @@ const ASSETS = [
   './js/srs.js',
   './js/voicecore.js',
   './js/stats.js',
+  './js/recapcore.js',
   './js/winter.js',
   './js/schedule.js',
   './js/store.js',
@@ -34,6 +35,8 @@ const ASSETS = [
   './js/course.js',
   './js/board.js',
   './js/promo.js',
+  './js/recap.js',
+  './js/recapyear.js',
   './js/lock.js',
   './js/stopwatch.js',
   './js/timetable.js',
@@ -47,6 +50,7 @@ const ASSETS = [
   './js/chatattach.js',
   './js/season.js',
   './js/ot.js',
+  './js/recapday.js',
   './js/story.js',
   // 업데이트 이야기(컷씬). 목록은 cutscene/index.html의 스크립트와 같아야 한다 (tools/build.js가 확인)
   './cutscene/index.html',

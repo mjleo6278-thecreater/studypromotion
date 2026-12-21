@@ -185,6 +185,7 @@
   function closeTopOverlay() {
     if (window.Story && window.Story.back()) return true; // 업데이트 이야기(화면 전체, js/story.js)
     if (window.Promo && window.Promo.back()) return true; // 시험범위 프로모션 장면 (js/promo.js)
+    if (window.Recap && window.Recap.back()) return true; // 하루·연말 리캡 (js/recap.js)
     if (window.OT && window.OT.back()) return true; // 방학 준비 카드·홈 짚어 주기 (js/ot.js)
     const askDlg = $('#ask');
     if (!askDlg.hidden) { if (!askDlg.dataset.mustChoose) $('#ask-cancel').click(); return true; }
@@ -449,6 +450,7 @@
     if (mg) $('#h-month-pace').textContent = mg.done ? '이번 달 목표 달성 🎉' : mg.todayLeft ? `월 목표 페이스: 오늘 ${Stats.formatMinutes(mg.todayLeft)} 더` : '월 목표 페이스: 오늘 몫 완료 ✓';
     // 공부 시간이 바뀌어 시험 '오늘 한 양'이 달라질 때만 시험 줄도 다시 (스톱워치가 1분마다 부른다)
     if (pace.studied !== null && pace.studied !== mins && pace.checked > Math.min(pace.studied, mins)) { renderHomeExams(); renderHomeNext(); }
+    if (window.RecapDay) window.RecapDay.renderHome(); // '오늘 공부 마치기' 단추·'어제의 리캡' 띠 (js/recapday.js, 스톱워치를 켜고 끌 때도)
   }
 
   function renderHome() {
@@ -466,6 +468,7 @@
     if (window.Group) window.Group.renderHome(); // '우리 그룹' 칸 (js/group.js)
     if (window.Season) window.Season.renderHome(); // '겨울방학'·'겨울 시즌' 칸 (js/season.js)
     if (window.OT) window.OT.renderHome(); // '방학 준비하기' 띠 (js/ot.js)
+    if (window.RecapYear) window.RecapYear.renderHome(); // 12월 31일 ~ 1월 31일 '나의 기보' 연말 리캡 칸 (js/recapyear.js)
   }
 
   // 시험마다 오늘 아침 남은 양을 기록해 둔다 (그래야 오늘 한 양·오늘 남은 양이 맞다)
@@ -1452,6 +1455,7 @@
 
   /* ---------- 통계 ---------- */
   function renderStats() {
+    if (window.RecapYear) window.RecapYear.renderStats(); // 통계 탭 맨 위 '나의 기보 다시 보기' (js/recapyear.js)
     const st = store.get();
     const days = Stats.lastNDays(st.sessions, now(), 7);
     const max = Math.max(60, ...days.map((d) => d.minutes));
@@ -1585,7 +1589,7 @@
   function timetableHTML(sessions, key) {
     const tl = Stats.dayTimeline(sessions, key);
     const fm = Stats.formatMinutes;
-    const share = `<span class="tt-links"><button type="button" class="btn link tt-share" data-tt-open="${key}">타임테이블</button><button type="button" class="btn link tt-share" data-share-day="${key}">인증 이미지</button></span>`;
+    const share = `<span class="tt-links">${window.RecapDay ? `<button type="button" class="btn link tt-share" data-recap-day="${key}">리캡</button>` : ''}<button type="button" class="btn link tt-share" data-tt-open="${key}">타임테이블</button><button type="button" class="btn link tt-share" data-share-day="${key}">인증 이미지</button></span>`;
     if (!tl.hours.length) return tl.untimed ? `<div class="tt-foot"><span class="muted small">시각 없는 기록 ${fm(tl.untimed)}(직접 기록·끝낸 할 일)은 시간표에 안 나와요.</span>${share}</div>` : '';
     const color = (sid) => { const sb = sid && subjectById(sid); return sb ? sb.color : 'var(--muted)'; };
     const from = hhmm(tl.start, key), to = hhmm(tl.end, key);
@@ -1661,7 +1665,12 @@
     if (shareReturn && document.contains(shareReturn)) { try { shareReturn.focus(); } catch (e) { /* 무시 */ } }
     shareReturn = null;
   }
-  $('#cal-detail').addEventListener('click', (e) => { const b = e.target.closest('[data-share-day]'); if (b) openShare(b.dataset.shareDay); });
+  $('#cal-detail').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-share-day]');
+    if (b) return openShare(b.dataset.shareDay);
+    const r = e.target.closest('[data-recap-day]'); // 그날 하루 리캡 (5.1, js/recapday.js)
+    if (r && window.RecapDay) window.RecapDay.open(r.dataset.recapDay);
+  });
   $('#share-close').addEventListener('click', closeShare);
   $('#share-dlg').addEventListener('click', (e) => { if (e.target.id === 'share-dlg') closeShare(); });
   $('#share-dlg').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeShare(); });
@@ -2053,8 +2062,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '5.0';
-  const APP_DATE = '2026년 12월 20일';
+  const APP_VERSION = '5.2';
+  const APP_DATE = '2026년 12월 22일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
