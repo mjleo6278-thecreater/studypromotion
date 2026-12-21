@@ -1,12 +1,14 @@
 /* 연말 리캡 '2026 나의 기보' (v5.1, 2026-12-21 사용자 '추천안대로')
  *  그 사람 기록으로 올해 공부를 9장으로 돌아본다. 계산은 RecapCore.year(js/recapcore.js), 재생기는 Recap.play(js/recap.js, 하루 리캡과 같이 씀).
- *  - 보이는 때: 그해 12월 31일 ~ 다음 해 1월 31일은 홈 맨 위 칸 + 처음 한 번 저절로. 그 뒤로는 통계 탭 '다시 보기'만.
+ *  - 보이는 때: 그해 12월 1일 ~ 다음 해 1월 31일은 홈 맨 위 칸 + 통계 탭(2026-12-22 사용자 '12월달에도 쭉 볼 수 있게').
+ *    12월 30일까지는 '지금까지' 리캡(날마다 채워짐). 그동안 홈에 처음 올 때 한 번 저절로 열고, 12월 31일에 다시 열지는 않는다(사용자 결정).
+ *    2월 ~ 11월엔 통계 탭에서 지난해 것 '다시 보기'만.
  *    (미리 보기: 주소에 ?yearrecap 을 붙이면 언제든 '지금까지' 리캡이 열린다)
  *  - 장: 표지 / 쌓은 시간 / 공부한 날 달력 / 과목 / 시간대 / 가장 많이 한 날 / 공부 말고도 / 올해의 말 / 퀸 승급 요약
  *    공부한 날이 3일보다 적으면 표지·쌓은 시간·요약 3장만. 기록이 0인 장(시각 있는 기록 없음, 전진한 것 없음)은 뺀다.
  *  - 마지막 장 '공부 인증 이미지 만들기' → App.openShare({ render }) (그림은 이 파일의 renderYear, 1080×1920)
  *  - 기록은 기기 안에서만 계산하고 서버로 보내지 않는다.
- *  저장: localStorage studypromotion.yearRecap = { seen: [연도], hide: [연도] } (처음 한 번 띄움·홈 칸 숨김, 기기마다)
+ *  저장: localStorage studypromotion.yearRecap = { seen: [연도], full: [연도], hide: [연도] } (열어 봄·12월 31일 뒤 다 채운 것 열어 봄·홈 칸 숨김, 기기마다)
  */
 (function (root) {
   const doc = document;
@@ -197,6 +199,7 @@
     current = r;
     root.Recap.play({ id: 'year', title: `${y} 나의 기보 · 올해 리캡`, label: `${y} 나의 기보, 올해 공부 리캡`, pages: pages(r), start: opts.start || 0 });
     mark('seen', y);
+    if (r.to === y + '-12-31') mark('full', y); // 12월 31일부터 연 것 = 한 해를 다 채운 리캡
     renderHome();
     return true;
   }
@@ -243,9 +246,15 @@
       tag.after(strip);
     }
     strip.hidden = false;
-    const seen = has('seen', w.year);
-    strip.innerHTML = `<button class="yr-go" type="button" data-ry="open" data-year="${w.year}"><span class="yr-pc">${pieceSvg(seen ? 'queen' : 'pawn')}</span>` +
-      `<span class="yr-t"><b>${w.year} 나의 기보${seen ? '' : '가 왔어요'}</b><small>${seen ? '올해 공부 리캡 다시 보기' : '올해 공부를 장마다 돌아봐요'}</small></span><span class="yr-btn">보기</span></button>` +
+    const seen = has('seen', w.year), full = has('full', w.year);
+    // 12월 중: 지금까지 리캡(폰) · 12월 31일부터: 다 채운 리캡(열어 보면 퀸)
+    const [title, sub] = w.early
+      ? [seen ? '' : '가 왔어요', seen ? '12월 31일까지 날마다 채워져요' : '지금까지 올해 공부를 돌아봐요']
+      : full ? ['', '올해 공부 리캡 다시 보기']
+        : seen ? [' 완성', '한 해를 다 채운 리캡이에요']
+          : ['가 왔어요', '올해 공부를 장마다 돌아봐요'];
+    strip.innerHTML = `<button class="yr-go" type="button" data-ry="open" data-year="${w.year}"><span class="yr-pc">${pieceSvg(full ? 'queen' : 'pawn')}</span>` +
+      `<span class="yr-t"><b>${w.year} 나의 기보${title}</b><small>${sub}</small></span><span class="yr-btn">보기</span></button>` +
       `<button class="icon-btn yr-x" type="button" data-ry="hide" data-year="${w.year}" aria-label="리캡 칸 숨기기" title="숨기기"><svg class="ic" aria-hidden="true"><use href="#i-x"/></svg></button>`;
     setTimeout(maybeAuto, 1800);
   }
@@ -266,10 +275,11 @@
     box.hidden = false;
     box.dataset.ry = 'open';
     box.dataset.year = w.year;
-    box.innerHTML = `<span class="yr-pc">${pieceSvg('queen')}</span><span class="yr-t"><b>${w.year} 나의 기보</b><small>올해 공부 리캡 다시 보기</small></span><span class="yr-arrow" aria-hidden="true">›</span>`;
+    box.innerHTML = `<span class="yr-pc">${pieceSvg(w.early ? 'pawn' : 'queen')}</span><span class="yr-t"><b>${w.year} 나의 기보</b><small>${w.early ? '지금까지 올해 공부 · 날마다 채워져요' : '올해 공부 리캡 다시 보기'}</small></span><span class="yr-arrow" aria-hidden="true">›</span>`;
   }
 
-  // 홈 칸이 보이는 때 처음 한 번은 저절로 띄운다 (다른 창이 떠 있으면 다음에)
+  // 홈 칸이 보이는 때(12월 1일 ~ 1월 31일) 처음 한 번은 저절로 띄운다. 12월에 이미 열어 봤으면 12월 31일에 다시 띄우지 않는다
+  // (2026-12-22 사용자 '업데이트 받자마자 한 번 열기'). 다른 창이 떠 있으면 다음에.
   function maybeAuto() {
     const w = now();
     if (!w || !w.home || has('seen', w.year) || has('hide', w.year)) return;

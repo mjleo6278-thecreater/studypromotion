@@ -173,15 +173,19 @@ test('기록이 없으면 empty, 공부한 날이 3일보다 적으면 짧은 �
   assert.strictEqual(RecapCore.year(st, 2026, NOW).short, false);
 });
 
-test('보이는 때: 12월 31일 ~ 1월 31일은 홈, 그 뒤엔 통계 탭에서만', () => {
-  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 30, 23)), { year: 2025, home: false });
-  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 31, 0, 5)), { year: 2026, home: true });
-  assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 0, 31, 23).getTime()), { year: 2026, home: true });
-  assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 1, 1, 9).getTime()), { year: 2026, home: false });
-  // 하루 시작 시각이 새벽 4시면 1월 1일 새벽 2시도 아직 12월 31일
+test('보이는 때: 12월 1일 ~ 1월 31일은 홈(12월 30일까지는 지금까지 리캡), 그 뒤엔 통계 탭에서만', () => {
+  assert.deepStrictEqual(RecapCore.yearWindow(at(11, 30, 23)), { year: 2025, home: false, early: false });
+  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 1, 0, 5)), { year: 2026, home: true, early: true });
+  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 22, 21)), { year: 2026, home: true, early: true });
+  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 30, 23)), { year: 2026, home: true, early: true });
+  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 31, 0, 5)), { year: 2026, home: true, early: false });
+  assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 0, 31, 23).getTime()), { year: 2026, home: true, early: false });
+  assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 1, 1, 9).getTime()), { year: 2026, home: false, early: false });
+  // 하루 시작 시각이 새벽 4시면 1월 1일 새벽 2시도 아직 12월 31일, 12월 1일 새벽 2시는 아직 11월 30일
   Stats.setDayStart(4);
-  assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 1, 1, 2).getTime()), { year: 2026, home: true });
-  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 31, 2)), { year: 2025, home: false });
+  assert.deepStrictEqual(RecapCore.yearWindow(new Date(2027, 1, 1, 2).getTime()), { year: 2026, home: true, early: false });
+  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 31, 2)), { year: 2026, home: true, early: true });
+  assert.deepStrictEqual(RecapCore.yearWindow(at(12, 1, 2)), { year: 2025, home: false, early: false });
 });
 
 test('세컨드: 연말 리캡을 물으면 사용설명서의 그 칸을 붙여요', () => {
