@@ -173,7 +173,8 @@
 
   /* ---------- 연말 리캡 '2026 나의 기보' (RecapCore.year) ----------
    *  그해 첫 기록 날부터 오늘(또는 12월 31일)까지. 앱이 2026-11-07에 생겨서 2026년은 길어야 54일.
-   *  보이는 때(yearWindow): 그해 12월 31일 ~ 다음 해 1월 31일은 홈 칸 + 처음 한 번, 그 뒤엔 통계 탭에서 다시 보기만.
+   *  보이는 때(yearWindow): 그해 12월 1일 ~ 다음 해 1월 31일은 홈 칸(12월엔 '지금까지' 리캡, 2026-12-22 사용자 '12월에도 쭉'),
+   *  그동안 처음 한 번 저절로. 2월 ~ 11월엔 통계 탭에서 지난해 것 다시 보기만.
    */
   const DAY_MS = 864e5;
   const utcOf = (k) => Date.parse(k + 'T00:00:00Z');
@@ -182,12 +183,13 @@
   const addKey = (k, n) => keyOfUTC(utcOf(k) + n * DAY_MS);
   const weekdayOf = (k) => (new Date(utcOf(k)).getUTCDay() + 6) % 7; // 월 0 ~ 일 6
 
-  // 지금(now)에 볼 연말 리캡: { year, home } (home: 홈 칸·처음 한 번 띄우는 때)
+  // 지금(now)에 볼 연말 리캡: { year, home, early }
+  //  home: 홈 칸이 보이는 때(12월 1일 ~ 1월 31일) · early: 12월 30일까지(아직 한 해가 덜 찬 '지금까지' 리캡)
   function yearWindow(now) {
     const k = Stats.dayKey(now != null ? now : Date.now());
     const y = +k.slice(0, 4), md = k.slice(5);
-    if (md === '12-31') return { year: y, home: true };
-    return { year: y - 1, home: md <= '01-31' };
+    if (md >= '12-01') return { year: y, home: true, early: md !== '12-31' };
+    return { year: y - 1, home: md <= '01-31', early: false };
   }
 
   // 시각 → 하루 안의 분 (새벽 4시를 하루의 시작으로 봐서 새벽 1시 끝 > 밤 11시 끝)
