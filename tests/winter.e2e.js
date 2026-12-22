@@ -109,13 +109,14 @@ const minutes = (list, only) => list.filter((s) => s.endedAt >= Date.parse('2026
 
   /* ===== 2) 방학 목표 ===== */
   await tap(page, '#h-vac-panel [data-wv="goals"]');
-  await page.waitForSelector('#wv-dlg:not([hidden]) #wv-goals');
-  await tap(page, '#wv-dlg-ok');
-  assert(/한 줄 이상/.test(await text(page, '#wv-dlg-err')), '빈 목표는 만들지 않음');
-  await page.fill('#wv-goals', '수학 기출 3회독\n  수1\n  수2\n영어 단어 2000개\n스페인어 DELE B1');
-  await shot(page, '3-goals-dialog');
-  await tap(page, '#wv-dlg-ok');
-  await page.waitForSelector('#wv-dlg', { state: 'hidden' });
+  // 5.2: 줄글 창 대신 범위 탭의 '겨울방학 목표'를 열고 목표 종류를 고른다 (자세한 것은 tests/course.e2e.js)
+  await page.waitForSelector('.ui-back.in .ch-opt');
+  assert(await page.evaluate(() => App.view) === 'board' && !(await page.$('#wv-goals')), '방학 목표 만들기 → 범위 탭 + 목표 종류 고르기 (줄글 창 없음)');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(250);
+  await page.evaluate(() => App.store.update((s) => { const e = s.exams.find((x) => x.vac); Scope.addOutline(s.topics, e.id, Scope.parseOutline('수학 기출 3회독\n  수1\n  수2\n영어 단어 2000개\n스페인어 DELE B1'), App.uid); }));
+  await page.evaluate(() => App.go('home'));
+  await page.waitForTimeout(200);
   const ex = await page.evaluate(() => { const s = App.store.get(); const e = s.exams.find((x) => x.vac); return { e, cards: s.topics.filter((t) => t.examId === e.id && !t.parentId).map((t) => t.title), all: s.topics.filter((t) => t.examId === e.id).length }; });
   assert(ex.e.name === '겨울방학 목표' && ex.e.date === '2027-03-01' && ex.cards.join('|') === '수학 기출 3회독|영어 단어 2000개|스페인어 DELE B1' && ex.all === 5, '방학 목표 = 시험 범위의 시험 하나 (마감 방학 마지막 날, 목표 3개·작은 단계 2개)');
   assert(!/겨울방학 목표/.test(await text(page, '#h-exams')) && /3학년 1학기 중간/.test(await text(page, '#h-exams')), "홈 '시험 준비'에는 방학 목표가 안 보임");

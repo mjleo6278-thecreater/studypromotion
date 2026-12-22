@@ -158,11 +158,8 @@
     const quotas = opts && opts.quotas;
     const queues = roots.map((c) => {
       const list = [];
-      (function walk(n) {
-        const ks = kids(index, n.id);
-        if (!ks.length) { if (n !== c && leafPct(n) < 100) list.push(n); return; }
-        ks.forEach(walk);
-      })(c);
+      // 인강 강좌는 강 단계 칸 대신 다음에 할 강을 (하루에 몇 강씩 하는지 모르니 앞의 3강까지)
+      walkWork(index, c, (n) => { if (kids(index, n.id).length || leafPct(n) < 100) list.push(n); }, 3);
       const quota = quotas ? (quotas[c.id] == null ? null : +quotas[c.id] || 0) : null;
       return { card: c, list, quota, got: 0, full: !!quotas && quota === 0 };
     }).filter((q) => q.list.length);
@@ -172,7 +169,7 @@
       for (const q of queues) {
         if (!q.list.length || q.full) continue;
         const n = q.list.shift();
-        const left = +n.est > 0 ? Math.round((+n.est * (100 - leafPct(n))) / 100) : 0;
+        const left = +n.est > 0 && !kids(index, n.id).length ? Math.round((+n.est * (100 - leafPct(n))) / 100) : 0;
         out.push({ id: n.id, cardId: q.card.id, left });
         sum += left;
         q.got += left;
@@ -377,6 +374,175 @@
       .map((c, i) => ({ id: c.id, d: cardDate(exam, c) || '9999', i }))
       .sort((a, b) => (a.d < b.d ? -1 : a.d > b.d ? 1 : a.i - b.i)).map((x) => x.id);
     return suggestToday(nodes, exam.id, 0, opts.max || 6, { cards: ids, quotas: opts.quotas || null });
+  }
+
+
+  /* ---------- 인강 강좌 (5.2) ----------
+   * 과목 카드 아래 항목 하나가 강좌다: n.course = { n: 강 수, steps: ['강 듣기', …], due?: 'YYYY-MM-DD', min?: 한 강 분, speed?: 배속 }
+   * 강좌 아래에 '1강' … 'n강' 항목(lec: 번호), 그 아래에 단계마다 잎 항목(step: 단계 이름)이 있다.
+   * 체크는 늘 잎(강마다 단계 칸)에 있어서 진행률·오늘 할 범위·플래너·동기화는 다른 범위와 똑같이 센다.
+   * 한 강좌 안의 모든 강은 같은 단계를 가진다 (단계를 바꾸면 모든 강에 같이).
+   */
+  const COURSE_STEPS = ['강 듣기', '복습', '본교재', '워크북'];
+  const COURSE_MAX = 300; // 강 수 한도
+  const STEP_MAX = 8;     // 단계 수 한도
+  const isCourse = (n) => !!(n && n.kind !== 'note' && n.course && typeof n.course === 'object');
+  function cleanSteps(list) {
+    const out = [];
+    (Array.isArray(list) ? list : []).forEach((x) => { const t = String(x || '').trim().slice(0, 20); if (t && !out.includes(t)) out.push(t); });
+    return out.slice(0, STEP_MAX);
+  }
+  // 이 항목이 든 강좌 (자기 자신이 강좌여도). 없으면 null
+  function courseOf(nodes, id, byId) {
+    byId = byId || new Map(nodes.map((n) => [n.id, n]));
+    let cur = byId.get(id);
+    for (let guard = 0; cur && guard < 50; guard++) {
+      if (isCourse(cur)) return cur;
+      cur = cur.parentId ? byId.get(cur.parentId) : null;
+    }
+    return null;
+  }
+  // 강좌 표: 줄 = 강, 칸 = 단계. cur = 아직 다 안 끝낸 첫 강의 줄 번호(다 끝냈으면 -1)
+  function courseGrid(nodes, courseId, index) {
+    index = index || indexByParent(nodes);
+    const course = nodes.find((n) => n.id === courseId);
+    if (!isCourse(course)) return null;
+    const steps = cleanSteps(course.course.steps);
+    let cells = 0, doneCells = 0, doneLec = 0, cur = -1;
+    const rows = kids(index, courseId).filter((l) => l.kind !== 'note').map((l, i) => {
+      const leaves = kids(index, l.id).filter((x) => x.kind !== 'note');
+      const list = leaves.length ? leaves : [l]; // 단계가 없는 강은 그 강 자체가 칸 하나
+      const row = { node: l, no: i + 1, cells: list.map((x) => ({ id: x.id, step: x === l ? l.title : x.title, done: leafPct(x) >= 100 })) };
+      row.done = row.cells.filter((c) => c.done).length;
+      row.all = row.done === row.cells.length;
+      cells += row.cells.length;
+      doneCells += row.done;
+      if (row.all) doneLec++;
+      else if (cur < 0) cur = i;
+      return row;
+    });
+    return { course, steps, rows, cells, doneCells, doneLec, total: rows.length, cur, pct: cells ? Math.min(doneCells < cells ? 99 : 100, Math.round((doneCells / cells) * 100)) : 0 };
+  }
+  // 아직 다 안 끝낸 강 (앞에서부터 max개)
+  function courseNext(nodes, courseId, max, index) {
+    const g = courseGrid(nodes, courseId, index);
+    if (!g) return [];
+    return g.rows.filter((r) => !r.all).slice(0, max || 1).map((r) => r.node);
+  }
+  // 하루 몇 강씩: due(강좌 마감, 없으면 fallback = 시험·방학 마지막 날)까지 남은 강을 오늘 포함 날수로 나눈다
+  function coursePace(grid, due, now) {
+    if (!grid) return null;
+    const left = grid.total - grid.doneLec;
+    const days = daysUntil(due, now);
+    if (days === null || isNaN(days)) return { left, days: null, perDay: null };
+    const span = Math.max(1, days + 1);
+    return { left, days, perDay: left > 0 ? Math.ceil(left / span) : 0 };
+  }
+  // 강좌 만들기: parentId(과목 카드) 아래 맨 끝에. 반환 강좌 노드
+  function addCourse(nodes, examId, parentId, o, uid) {
+    const steps = cleanSteps(o.steps && o.steps.length ? o.steps : COURSE_STEPS);
+    const n = Math.max(1, Math.min(COURSE_MAX, Math.round(+o.n || 0)));
+    const meta = { n, steps };
+    if (o.due && isKey(o.due)) meta.due = o.due;
+    if (+o.min > 0) meta.min = Math.min(600, Math.round(+o.min));
+    if (+o.speed > 0 && +o.speed !== 1) meta.speed = Math.round(+o.speed * 100) / 100;
+    if (+o.start > 1) meta.start = Math.min(n, Math.round(+o.start));
+    const course = { id: uid(), examId, parentId, kind: 'topic', title: String(o.title || '').trim().slice(0, 80) || '인강', done: false, flags: {}, order: nextOrder(nodes, parentId, examId), collapsed: false, course: meta };
+    nodes.push(course);
+    for (let i = 1; i <= n; i++) addLecture(nodes, course, i, steps, uid, meta.start && i < meta.start);
+    return course;
+  }
+  function addLecture(nodes, course, no, steps, uid, done) {
+    const l = { id: uid(), examId: course.examId, parentId: course.id, kind: 'topic', title: no + '강', done: false, flags: {}, order: no - 1, collapsed: false, lec: no };
+    nodes.push(l);
+    steps.forEach((t, j) => nodes.push({ id: uid(), examId: course.examId, parentId: l.id, kind: 'topic', title: t, done: !!done, pct: done ? 100 : 0, flags: {}, order: j, collapsed: false, step: true }));
+    return l;
+  }
+  // 강좌 고치기: 이름·마감·강 수·단계. 강 수를 줄이면 뒤에서부터 지운다. 단계를 빼면 그 칸(체크 포함)이 모든 강에서 빠진다.
+  //  반환 { nodes: 새 배열, removed: 지운 강 수, dropped: 지운 칸 중 체크했던 수 }
+  function editCourse(nodes, courseId, o, uid) {
+    const course = nodes.find((n) => n.id === courseId);
+    if (!isCourse(course)) return { nodes, removed: 0, dropped: 0 };
+    const meta = Object.assign({}, course.course);
+    if (o.title != null) course.title = String(o.title).trim().slice(0, 80) || course.title;
+    if (o.due !== undefined) { if (o.due && isKey(o.due)) meta.due = o.due; else delete meta.due; }
+    if (o.min !== undefined) { if (+o.min > 0) meta.min = Math.min(600, Math.round(+o.min)); else delete meta.min; }
+    if (o.speed !== undefined) { if (+o.speed > 0 && +o.speed !== 1) meta.speed = Math.round(+o.speed * 100) / 100; else delete meta.speed; }
+    const steps = o.steps ? cleanSteps(o.steps) : cleanSteps(meta.steps);
+    if (!steps.length) return { nodes, removed: 0, dropped: 0 };
+    meta.steps = steps;
+    let index = indexByParent(nodes);
+    let lecs = kids(index, courseId).filter((l) => l.kind !== 'note');
+    let dropped = 0, removed = 0;
+    const kill = new Set();
+    const want = o.n != null ? Math.max(1, Math.min(COURSE_MAX, Math.round(+o.n || 0))) : lecs.length;
+    lecs.slice(want).forEach((l) => { removed++; subtreeIds(nodes, l.id, index).forEach((x) => kill.add(x)); kids(index, l.id).forEach((x) => { if (leafPct(x) >= 100) dropped++; }); });
+    lecs = lecs.slice(0, want);
+    // 남은 강마다 단계 칸을 새 단계에 맞춘다 (이름이 같은 칸은 체크를 그대로)
+    lecs.forEach((l) => {
+      const have = kids(index, l.id).filter((x) => x.kind !== 'note');
+      have.forEach((x) => { if (!steps.includes(x.title)) { if (leafPct(x) >= 100) dropped++; subtreeIds(nodes, x.id, index).forEach((y) => kill.add(y)); } });
+      steps.forEach((t, j) => {
+        const x = have.find((y) => y.title === t);
+        if (x) x.order = j;
+        else nodes.push({ id: uid(), examId: course.examId, parentId: l.id, kind: 'topic', title: t, done: false, pct: 0, flags: {}, order: j, collapsed: false, step: true });
+      });
+    });
+    let out = kill.size ? nodes.filter((n) => !kill.has(n.id)) : nodes;
+    for (let i = lecs.length + 1; i <= want; i++) addLecture(out, course, i, steps, uid, false);
+    meta.n = want;
+    course.course = meta;
+    return { nodes: out, removed, dropped };
+  }
+  // 한 강에서 고른 단계 칸을 체크한다 (고르지 않은 칸은 그대로). 반환 새로 체크한 칸 수
+  function markLecture(nodes, lecId, steps, now) {
+    const want = new Set(steps || []);
+    let n = 0;
+    nodes.forEach((x) => {
+      if (x.parentId !== lecId || x.kind === 'note' || !want.has(x.title) || leafPct(x) >= 100) return;
+      x.done = true; x.pct = 100; x.doneAt = now || Date.now(); n++;
+    });
+    return n;
+  }
+  // 강좌 아래 강·단계를 빼고, 대신 다음에 할 강을 내놓는 잎 목록 걷기 (오늘 할 범위·공부 시작하기·플래너가 쓴다)
+  //  visit(n, path): 잎(또는 강좌의 다음 강) 하나마다. lecs: 강좌마다 몇 강까지 (기본 1)
+  function walkWork(index, card, visit, lecs) {
+    const nodesOf = (id) => kids(index, id).filter((k) => k.kind !== 'note');
+    (function walk(n, path) {
+      if (n !== card && isCourse(n)) {
+        let k = 0;
+        for (const l of nodesOf(n.id)) {
+          if (k >= (lecs || 1)) break;
+          const ls = nodesOf(l.id);
+          const left = ls.length ? ls.some((x) => leafPct(x) < 100) : leafPct(l) < 100;
+          if (left) { visit(l, path.concat(n.title)); k++; }
+        }
+        return;
+      }
+      const ks = nodesOf(n.id);
+      if (!ks.length) { if (n !== card) visit(n, path); return; }
+      ks.forEach((k) => walk(k, n === card ? [] : path.concat(n.title)));
+    })(card, []);
+  }
+  // 타이머·기록에 남길 이름: 보통은 '과목 · 항목', 인강 강좌는 '강좌 이름 14강' (단계 칸이면 '강좌 이름 14강 복습')
+  function labelOf(nodes, id, byId) {
+    byId = byId || new Map(nodes.map((n) => [n.id, n]));
+    const n = byId.get(id);
+    if (!n) return '';
+    const c = courseOf(nodes, id, byId);
+    if (c && c !== n) {
+      const p = byId.get(n.parentId);
+      return p && p !== c ? `${c.title} ${p.title} ${n.title}` : `${c.title} ${n.title}`;
+    }
+    let card = n;
+    while (card.parentId && byId.get(card.parentId)) card = byId.get(card.parentId);
+    return card === n ? n.title : `${card.title} · ${n.title}`;
+  }
+  // 체크 상태를 볼 때 잎이면 그 잎, 강(하위 있음)이면 하위 잎으로 계산한 진행률(0~100)
+  function itemPct(nodes, n, index) {
+    index = index || indexByParent(nodes);
+    if (!kids(index, n.id).length) return leafPct(n);
+    return progress(nodes, n.id, index).pct;
   }
 
   // 하루 시작 시각(설정, stats.js의 setDayStart)이 되기 전의 새벽은 전날로 본다
@@ -707,6 +873,7 @@
     indent, outdent, moveTo, moveTargets,
     parseOutline, countOutline, addOutline, autoLayout, estimateHeight, bounds,
     daysUntil, ddayLabel, toOutline, pace, pawnRank,
+    COURSE_STEPS, COURSE_MAX, STEP_MAX, isCourse, cleanSteps, courseOf, courseGrid, courseNext, coursePace, addCourse, editCourse, markLecture, walkWork, itemPct, labelOf,
     subjectCards, cardDate, examDays, examState, dayLabel, examLabel, progressOf, timePlanOf, paceOf, touchExam, suggestOpen, dayKeyOf,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

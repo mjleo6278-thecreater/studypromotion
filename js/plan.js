@@ -506,17 +506,13 @@
       kidsOf('root:' + ex.id).forEach((card) => {
         if (sx && !sx.open.has(card.id)) return;
         const items = [];
-        (function walk(n, path) {
-          const ks = kidsOf(n.id);
-          if (!ks.length) {
-            if (n !== card && Scope.leafPct(n) < 100) {
-              const est = +n.est || 0;
-              items.push({ n, path, left: est > 0 ? Math.max(1, Math.round((est * (100 - Scope.leafPct(n))) / 100)) : 0, planned: planned.has(n.id) ? planned.get(n.id) : null });
-            }
-            return;
-          }
-          ks.forEach((k) => walk(k, n === card ? [] : path.concat(n.title)));
-        })(card, []);
+        // 인강 강좌(5.2)는 단계 칸 대신 지금 들을 강 하나 (Scope.walkWork)
+        Scope.walkWork(index, card, (n, path) => {
+          const lec = kidsOf(n.id).length > 0;
+          if (!lec && Scope.leafPct(n) >= 100) return;
+          const est = lec ? 0 : +n.est || 0;
+          items.push({ n, path, left: est > 0 ? Math.max(1, Math.round((est * (100 - Scope.leafPct(n))) / 100)) : 0, planned: planned.has(n.id) ? planned.get(n.id) : null });
+        });
         if (items.length) cards.push({ card, items, day: sx ? sx.dayOf(card.id) : null });
       });
       const near = sx && sx.next ? sx.next.date : ex.date;

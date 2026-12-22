@@ -538,11 +538,12 @@
       return;
     }
     const byId = new Map(st.topics.map((n) => [n.id, n]));
+    const index = Scope.indexByParent(st.topics);
     $('#h-next').innerHTML = items.map((it) => {
       const n = byId.get(it.id);
       const card = byId.get(it.cardId);
       const path = topicPath(byId, n);
-      const pct = Scope.leafPct(n);
+      const pct = Scope.itemPct(st.topics, n, index); // 인강 강좌의 강은 단계 칸으로 센 진행률
       return `<li class="next-item">
         <button class="bchk s-${pct > 0 ? 'some' : 'none'}" data-next-check="${esc(n.id)}" role="checkbox" aria-checked="${pct > 0 ? 'mixed' : 'false'}" aria-label="${esc(n.title)} 끝냄"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.8 3.8 7.4-8.2"/><path class="dash" d="M5.5 10h9"/></svg></button>
         <div class="next-body"><div class="next-title">${esc(n.title)}</div>
@@ -570,6 +571,8 @@
       const id = chk.dataset.nextCheck;
       const n = store.get().topics.find((x) => x.id === id);
       if (!n) return;
+      // 인강 강좌의 강: 무엇을 했는지(단계 칸) 골라서 체크 (js/course.js)
+      if (window.Course && Scope.courseOf(store.get().topics, id)) { window.Course.ask(id); return; }
       const prev = { done: n.done, pct: n.pct, doneAt: n.doneAt };
       let got = null; // 소요시간을 적어 둔 항목이면 그 시간을 공부 기록에 넣는다
       // 이 범위와 이은 플래너 할 일도 끝냄으로 (plan.js syncLinked)
@@ -595,7 +598,7 @@
       if (!n) return;
       let card = n;
       while (card.parentId && byId.get(card.parentId)) card = byId.get(card.parentId);
-      focusOn({ label: card.id === n.id ? n.title : `${card.title} · ${n.title}`, subjectName: card.title, topicId: n.id });
+      focusOn({ label: Scope.labelOf(st.topics, n.id, byId), subjectName: card.title, topicId: n.id });
     }
   });
 
@@ -849,7 +852,10 @@
   async function askTopicDone(topicId, label) {
     const st = store.get();
     const n = st.topics.find((t) => t.id === topicId);
-    if (!n || Scope.progress(st.topics, topicId).state === 'all') return;
+    if (!n) return;
+    // 인강 강좌에서 시작했으면 '14강, 무엇을 했어요?' 단계 칸 고르기 (js/course.js)
+    if (window.Course && Scope.courseOf(st.topics, topicId)) return window.Course.ask(topicId, { after: true });
+    if (Scope.progress(st.topics, topicId).state === 'all') return;
     if (!$('#ask').hidden) return;
     const yes = await ask(`'${label || n.title}' 공부를 끝냈나요?\n끝냈다면 범위에서 체크해 둘게요.`, { ok: '끝냈어요 ✓', cancel: '아직이에요' });
     if (!yes) return;
@@ -2056,7 +2062,7 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '5.1.1';
+  const APP_VERSION = '5.2';
   const APP_DATE = '2026년 12월 22일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
