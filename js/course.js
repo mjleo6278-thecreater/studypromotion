@@ -571,7 +571,6 @@
       requestAnimationFrame(() => {
         const inp = doc.querySelector('#subj-picker input');
         if (inp) { inp.closest('#subj-picker').scrollIntoView({ block: 'center' }); inp.focus({ preventScroll: true }); }
-        toast('과목(또는 목표 묶음)을 만들고 그 아래에 목표를 한 줄씩 적어요');
       });
       return;
     }
