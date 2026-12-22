@@ -2,7 +2,8 @@
 //  1) 12월 31일: 홈 맨 위 칸 + 처음 한 번 저절로 열림 → 9장 넘겨 보기(오른쪽 누름·왼쪽 누름·밀기 없이) → 장마다 내용
 //  2) 마지막 장: 폰→퀸 승급, '처음부터', '공부 인증 이미지 만들기'(리캡이 닫히고 인증 이미지 창)
 //  3) 한 번 본 뒤에는 저절로 안 열림, 홈 칸은 '다시 보기'(퀸), ✕로 숨기기 → 되돌리기
-//  4) 통계 탭 '다시 보기' / 12월 30일엔 아무것도 없음 / 2월엔 홈 칸 없이 통계 탭만
+//  4) 통계 탭 '다시 보기' / 12월(31일 전)엔 지금까지 리캡이 홈 칸·통계 탭에, 처음 한 번 저절로 → 12월 31일엔 다시 안 열림
+//     / 11월 30일엔 아무것도 없음 / 2월엔 홈 칸 없이 통계 탭만
 //  5) 기록이 적으면 짧은 판(3장), 미리 보기 ?yearrecap, 폰 가로(800×380)에서도 장이 화면 안에
 // 스크린샷: SHOTS=폴더 를 주면 그 폴더에 찍어 둔다
 const { chromium } = require('playwright');
@@ -210,12 +211,57 @@ function seed() {
   await page.evaluate(() => Recap.close());
   await page.context().close();
 
-  page = await newPage(seed(), '2026-12-30T21:00:00+09:00');
+  /* 12월(31일 전): 지금까지 리캡이 홈 칸·통계 탭에, 업데이트 뒤 홈에 처음 오면 한 번 저절로 (2026-12-22 사용자 결정) */
+  const dec = seed();
+  dec.sessions = dec.sessions.filter((s) => s.endedAt < KST('2026-12-22T00:00:00'));
+  page = await newPage(dec, '2026-12-22T21:00:00+09:00');
+  await page.goto(base + '?yrauto#home');
+  await page.waitForFunction(() => window.RecapYear && document.getElementById('yr-strip') && !document.getElementById('yr-strip').hidden);
+  t = await text(page, '#yr-strip');
+  assert(/2026 나의 기보가 왔어요/.test(t) && /지금까지 올해 공부를 돌아봐요/.test(t), "12월 22일: 홈 맨 위 칸 '2026 나의 기보가 왔어요 · 지금까지 올해 공부를 돌아봐요' " + t);
+  await shot(page, '20-dec-home');
+  await page.clock.runFor(2500);
+  await page.waitForSelector('#recap-dlg.recap-year');
+  t = await pgText(page);
+  assert(/11월 8일 첫 수부터 오늘까지/.test(t) && /함께한 45일/.test(t), '12월에도 처음 한 번 저절로 열림, 표지는 11월 8일 첫 수부터 오늘까지 · 함께한 45일 ' + t);
+  await shot(page, '21-dec-cover');
+  await page.evaluate(() => Recap.go(document.querySelectorAll('#recap-dlg .recap-bars i').length - 1));
+  await page.clock.runFor(400);
+  t = await pgText(page);
+  assert(/11월 8일 ~ 12월 22일/.test(t), '12월 마지막 장 범위는 오늘(12월 22일)까지 ' + t.slice(0, 80));
+  await page.evaluate(() => Recap.close());
+  await page.clock.runFor(500);
+  t = await text(page, '#yr-strip');
+  assert(/12월 31일까지 날마다 채워져요/.test(t) && !(await page.$('#recap-dlg')), "열어 본 뒤 홈 칸 '12월 31일까지 날마다 채워져요' " + t);
+  await shot(page, '22-dec-home-seen');
+  await page.evaluate(() => App.go('stats'));
+  await page.waitForSelector('#yr-stats:not([hidden])');
+  await shot(page, '23-dec-stats');
+  assert(/지금까지 올해 공부 · 날마다 채워져요/.test(await text(page, '#yr-stats')), "12월엔 통계 탭 맨 위에도 '지금까지 올해 공부 · 날마다 채워져요'");
+  await page.evaluate(() => App.go('home'));
+  await page.clock.runFor(3000);
+  assert(!(await page.$('#recap-dlg.recap-year')), '12월에 한 번 본 뒤에는 홈에 와도 다시 저절로 안 열림');
+  // 12월 31일이 되면: 칸은 '다 채워졌어요', 12월에 이미 봤으니 저절로 다시 열지 않음 (사용자 결정)
+  await page.clock.setSystemTime(new Date('2026-12-31T10:00:00+09:00'));
+  await page.evaluate(() => { App.go('stats'); App.go('home'); });
+  await page.clock.runFor(3000);
+  t = await text(page, '#yr-strip');
+  assert(/2026 나의 기보 완성/.test(t) && /한 해를 다 채운 리캡이에요/.test(t) && !(await page.$('#recap-dlg.recap-year')), "12월 31일: '2026 나의 기보 완성 · 한 해를 다 채운 리캡이에요', 저절로 다시 열지 않음 " + t);
+  await shot(page, '24-dec31-home');
+  await page.locator('#yr-strip .yr-go').tap();
+  await page.waitForSelector('#recap-dlg.recap-year');
+  assert(/12월 31일까지/.test(await pgText(page)), '12월 31일에 열면 12월 31일까지 다 채운 리캡');
+  await page.evaluate(() => Recap.close());
+  await page.clock.runFor(500);
+  assert(/올해 공부 리캡 다시 보기/.test(await text(page, '#yr-strip')), "다 채운 것을 본 뒤 홈 칸은 '다시 보기'(퀸)");
+  await page.context().close();
+
+  page = await newPage(seed(), '2026-11-30T21:00:00+09:00');
   await page.goto(base + '?yrauto#home');
   await page.waitForFunction(() => window.RecapYear);
   await page.clock.runFor(3000);
   const s30 = await page.evaluate(() => { const h = document.getElementById('yr-strip'); App.go('stats'); const st = document.getElementById('yr-stats'); return [!h || h.hidden, !st || st.hidden]; });
-  assert(s30[0] && s30[1] && !(await page.$('#recap-dlg')), '12월 30일엔 홈 칸·통계 탭 단추·저절로 열기 모두 없음');
+  assert(s30[0] && s30[1] && !(await page.$('#recap-dlg')), '11월 30일엔 홈 칸·통계 탭 단추·저절로 열기 모두 없음');
   await page.context().close();
 
   page = await newPage(seed(), '2027-02-05T21:00:00+09:00');
