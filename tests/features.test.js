@@ -4,7 +4,7 @@ const assert = require('node:assert');
 const F = require('../js/features.js');
 
 const TABS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group'];
-const HOME = ['home-sum', 'home-vac', 'home-season', 'home-group', 'home-tt', 'home-exams', 'home-next', 'home-tasks'];
+const HOME = ['home-sum', 'home-vac', 'home-season', 'home-play', 'home-group', 'home-tt', 'home-exams', 'home-next', 'home-tasks'];
 const S = (layout) => ({ dailyGoalMin: 120, layout });
 
 test('설정이 없으면 지금 모습 그대로 (탭 7개, 모두 켜짐)', () => {
@@ -78,7 +78,7 @@ test('순서 바꾸기: moveTo', () => {
   assert.deepStrictEqual(F.moveTo(L, 'tabs', 'timer', 0).tabs, ['timer', 'home', 'board', 'plan', 'review', 'stats', 'group']);
   assert.deepStrictEqual(F.moveTo(L, 'tabs', 'home', 2).tabs, ['board', 'plan', 'home', 'timer', 'review', 'stats', 'group']);
   assert.deepStrictEqual(F.moveTo(L, 'tabs', 'group', 99).tabs, TABS);
-  assert.deepStrictEqual(F.moveTo(L, 'home', 'home-exams', 0).home, ['home-exams', 'home-sum', 'home-vac', 'home-season', 'home-group', 'home-tt', 'home-next', 'home-tasks']);
+  assert.deepStrictEqual(F.moveTo(L, 'home', 'home-exams', 0).home, ['home-exams', 'home-sum', 'home-vac', 'home-season', 'home-play', 'home-group', 'home-tt', 'home-next', 'home-tasks']);
   assert.strictEqual(F.moveTo(L, 'tabs', 'nope', 0), L);
   assert.ok(!F.isDefault(F.moveTo(L, 'tabs', 'timer', 0)));
 });
@@ -91,7 +91,7 @@ test('저장할 때 이 버전이 모르는 기능(새 버전의 탭·꺼 둔 �
   assert.ok(!F.isOn(L, 'planner') && F.isOn(L, 'something-new'), '모르는 이름은 off에 없으면 켜진 것으로');
   const next = F.pack(F.toggle(F.moveTo(L, 'tabs', 'stats', 0), 'review', true), prev);
   assert.deepStrictEqual(next.tabs, ['stats', 'home', 'planner', 'board', 'plan', 'timer', 'review', 'group'], '모르는 탭은 전에 있던 자리(홈 바로 뒤)에');
-  assert.deepStrictEqual(next.home, ['home-sum', 'home-week', 'home-vac', 'home-season', 'home-group', 'home-tt', 'home-exams', 'home-next', 'home-tasks']);
+  assert.deepStrictEqual(next.home, ['home-sum', 'home-week', 'home-vac', 'home-season', 'home-play', 'home-group', 'home-tt', 'home-exams', 'home-next', 'home-tasks']);
   // 맨 앞에 있던 모르는 이름은 맨 앞에
   assert.deepStrictEqual(F.pack(F.read(null), { tabs: ['planner', 'home'] }).tabs, ['planner'].concat(TABS));
   assert.deepStrictEqual(next.off, ['planner']);

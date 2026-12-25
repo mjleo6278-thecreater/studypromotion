@@ -120,7 +120,7 @@
   }
 
   /* ---------- 라우팅 ---------- */
-  const VIEWS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group', 'timetable', 'account', 'about', 'layout', 'season'];
+  const VIEWS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group', 'timetable', 'account', 'about', 'layout', 'season', 'match', 'school', 'clock'];
   let currentView = 'home';
 
   function go(view) {
@@ -139,7 +139,7 @@
     if (view !== 'review' && window.Voice) window.Voice.stop(true); // 다른 탭으로 가면 말로 복습은 조용히 끝낸다
     if (view !== 'review' && window.Folders) window.Folders.stopSelect(); // 덱 정리도 끝낸다
     currentView = view;
-    const navView = view === 'layout' ? 'account' : view === 'season' ? 'home' : view; // 기능과 탭 편집은 계정·설정 안, 겨울 시즌은 홈 안의 화면
+    const navView = view === 'layout' ? 'account' : ['season', 'match', 'school', 'clock'].includes(view) ? 'home' : view; // 기능과 탭 편집은 계정·설정 안, 겨울 시즌은 홈 안의 화면
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.tab, .top-icon[data-view]').forEach((t) => {
       const on = t.dataset.view === navView;
@@ -175,7 +175,15 @@
     try { history.replaceState(history.state, '', location.pathname + location.search + '#group'); } catch (e) { /* 무시 */ }
     return true;
   }
-  window.addEventListener('hashchange', () => go(takeCardLink() ? cardView() : takeJoinLink() ? 'group' : location.hash.slice(1)));
+  // 한 수 대국 초대 링크(…/#chess=코드): 코드를 맡겨 두고 대국 화면으로 (js/match.js)
+  function takeChessLink() {
+    const m = /^#chess=([0-9A-Za-z-]{4,12})$/.exec(location.hash);
+    if (!m) return false;
+    try { localStorage.setItem('studypromotion.matchJoin', m[1].toUpperCase().replace(/-/g, '')); } catch (e) { /* 저장이 막힌 환경 */ }
+    try { history.replaceState(history.state, '', location.pathname + location.search + '#match'); } catch (e) { /* 무시 */ }
+    return true;
+  }
+  window.addEventListener('hashchange', () => go(takeCardLink() ? cardView() : takeJoinLink() ? 'group' : takeChessLink() ? 'match' : location.hash.slice(1)));
 
   /* ---------- 휴대폰 '뒤로' 버튼 ----------
      열린 창이 있으면 그 창만 닫고, 없으면 홈으로 가고, 홈에서는 앱을 나간다(설치한 앱은 한 번 더 눌러야 닫힘).
@@ -467,6 +475,7 @@
     if (window.Planner) window.Planner.renderHome(); // '오늘 할 일' 칸과 요약 카드: 스터디 플래너의 오늘 칸 (js/planner.js)
     if (window.Group) window.Group.renderHome(); // '우리 그룹' 칸 (js/group.js)
     if (window.Season) window.Season.renderHome(); // '겨울방학'·'겨울 시즌' 칸 (js/season.js)
+    if (window.Play) window.Play.renderHome(); // '겨울 활동' 칸 (js/play.js)
     if (window.OT) window.OT.renderHome(); // '방학 준비하기' 띠 (js/ot.js)
     if (window.RecapYear) window.RecapYear.renderHome(); // 12월 31일 ~ 1월 31일 '나의 기보' 연말 리캡 칸 (js/recapyear.js)
   }
@@ -2062,8 +2071,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '5.2';
-  const APP_DATE = '2026년 12월 22일';
+  const APP_VERSION = '5.3';
+  const APP_DATE = '2026년 12월 25일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
@@ -2261,6 +2270,9 @@
     } else if (currentView === 'stats') renderStats();
     else if (currentView === 'group') { if (window.Group) window.Group.render(); }
     else if (currentView === 'season') { if (window.Season) window.Season.render(); }
+    else if (currentView === 'match') { if (window.Match) window.Match.render(); }
+    else if (currentView === 'school') { if (window.Play) window.Play.renderSchool(); }
+    else if (currentView === 'clock') { if (window.Play) window.Play.renderClock(); }
     else if (currentView === 'account') renderAccount();
     else if (currentView === 'about') renderAbout();
     else if (currentView === 'board' && window.Board) window.Board.render();
@@ -2442,6 +2454,7 @@
   if (!restoreTimer()) setMode('focus');
   const fromCardLink = takeCardLink(); // 방문 기록을 깔기 전에 긴 카드 주소를 #review로 바꿔 둔다 (뒤로 가기로 다시 뜨지 않게)
   const fromJoinLink = !fromCardLink && takeJoinLink(); // 그룹 초대 링크도 같게 (#group으로)
+  if (!fromCardLink && !fromJoinLink) takeChessLink(); // 한 수 대국 초대 링크도 (#match로)
   initHistory();
   go(fromCardLink ? cardView() : fromJoinLink ? 'group' : (location.hash.slice(1) || 'home'));
 

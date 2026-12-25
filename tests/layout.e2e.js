@@ -18,9 +18,9 @@ const server = http.createServer((req, res) => {
 });
 
 const TABS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group'];
-const HOME = ['home-sum', 'home-vac', 'home-season', 'home-group', 'home-tt', 'home-exams', 'home-next', 'home-tasks']; // 5.0: 겨울방학·겨울 시즌 칸
+const HOME = ['home-sum', 'home-vac', 'home-season', 'home-play', 'home-group', 'home-tt', 'home-exams', 'home-next', 'home-tasks']; // 5.0: 겨울방학·겨울 시즌 칸
 // 홈에 보이는 칸: '우리 그룹'은 그룹에 들어 있을 때만 보인다 (이 시험에서는 그룹이 없다)
-const WINTER_HOME = ['home-vac', 'home-season']; // 겨울 칸은 날짜(방학·시즌 기간)에 따라 보였다 안 보였다 하므로 홈 순서 비교에서는 빼고 tests/winter.e2e.js에서 확인
+const WINTER_HOME = ['home-vac', 'home-season', 'home-play']; // 겨울 칸은 날짜(방학·시즌 기간)에 따라 보였다 안 보였다 하므로 홈 순서 비교에서는 빼고 tests/winter.e2e.js에서 확인
 const HOME_SHOWN = HOME.filter((x) => x !== 'home-group' && !WINTER_HOME.includes(x));
 const BAR = 'studypromotion.tabbar';
 const dayKey = (t) => { const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -118,7 +118,7 @@ function seed(settings) {
     assert(await page.textContent('#lay-tabs > [data-id="home"] .lay-always') === '항상 켜짐' && !(await page.$('#lay-tabs [data-sw="home"]')), '홈 탭은 끌 수 없음 (항상 켜짐)');
     assert(!(await page.$('#lay-home [data-sw="home-sum"]')), '오늘 요약 칸도 항상 켜짐');
     const subs = await page.$$eval('#lay-subs > *', (els) => els.map((e) => (e.classList.contains('lay-group') ? '#' + e.textContent : [...e.querySelectorAll('.lay-row')].map((r) => r.dataset.id).join(','))).join(' | '));
-    assert(subs === '#타이머 안 | focus,stopwatch,lock | #플래너 안 | plcarry,plslot,plreview | #복습 안 | voice,packs | #그룹 안 | grchat | #어디서나 | ai,winter', '탭 안 기능 묶음: ' + subs);
+    assert(subs === '#타이머 안 | focus,stopwatch,lock | #플래너 안 | plcarry,plslot,plreview | #복습 안 | voice,packs | #그룹 안 | grchat | #어디서나 | ai,winter | #겨울 활동 | match,school,clock', '탭 안 기능 묶음: ' + subs);
     assert(await page.$$eval('#view-layout [data-sw]', (els) => els.every((e) => e.checked && !e.disabled)), '처음엔 모두 켜짐');
     assert(await page.isDisabled('#lay-reset'), '처음 배치면 ‘처음 배치로 되돌리기’는 누를 수 없음');
     assert(await layoutOf(page) === null && await barOf(page) === null, '바꾸기 전에는 아무것도 저장하지 않음');
@@ -251,7 +251,7 @@ function seed(settings) {
     await page.locator('#lay-home').scrollIntoViewIfNeeded();
     const e0 = await rowBox(page, 'lay-home', 'home-exams'), top0 = await rowBox(page, 'lay-home', 'home-sum');
     await touchDrag(page, page.locator('#lay-home > [data-id="home-exams"] .lay-grip'), top0.y - e0.y - 6, 0, 16);
-    assert(await rows(page, 'lay-home') === 'home-exams,home-sum,home-vac,home-season,home-group,home-tt,home-next,home-tasks', '시험 준비 칸을 맨 위로: ' + await rows(page, 'lay-home'));
+    assert(await rows(page, 'lay-home') === 'home-exams,home-sum,home-vac,home-season,home-play,home-group,home-tt,home-next,home-tasks', '시험 준비 칸을 맨 위로: ' + await rows(page, 'lay-home'));
     // 오늘 타임테이블 칸 숨기기
     await flip(page, 'home-tt');
     assert(await toastOf(page) === '홈에서 오늘 타임테이블 칸을 숨겼어요', '숨기면 알림: ' + await toastOf(page));
@@ -401,11 +401,11 @@ function seed(settings) {
     await page.goto(base + '#layout');
     await page.waitForSelector('#lay-tabs > .lay-row');
     assert(await rows(page, 'lay-tabs') === 'stats,group,home,board,plan,timer,review', '새로 고침해서 바로 편집 화면으로 열어도 그려짐 (모르는 탭은 빼고, 새 그룹 탭은 기본 순서의 바로 앞 탭 뒤에): ' + await rows(page, 'lay-tabs'));
-    assert(await rows(page, 'lay-home') === 'home-tasks,home-sum,home-vac,home-season,home-group,home-tt,home-exams,home-next', '홈 칸: 빠진 칸은 기본 순서의 바로 앞 칸 뒤에: ' + await rows(page, 'lay-home'));
+    assert(await rows(page, 'lay-home') === 'home-tasks,home-sum,home-vac,home-season,home-play,home-group,home-tt,home-exams,home-next', '홈 칸: 빠진 칸은 기본 순서의 바로 앞 칸 뒤에: ' + await rows(page, 'lay-home'));
     // 하나 바꿔도 이 버전이 모르는 탭 자리·꺼 둔 것은 남긴다 (다른 기기의 새 버전)
     await flip(page, 'review');
     let L = await layoutOf(page);
-    assert(L.tabs.join(',') === 'stats,group,home,planner,board,plan,timer,review' && L.home.join(',') === 'home-tasks,home-sum,home-week,home-vac,home-season,home-group,home-tt,home-exams,home-next' && JSON.stringify(L.off) === JSON.stringify(['planner-goal']), '새 버전의 기능 이름은 지우지 않고 제자리에: ' + JSON.stringify(L));
+    assert(L.tabs.join(',') === 'stats,group,home,planner,board,plan,timer,review' && L.home.join(',') === 'home-tasks,home-sum,home-week,home-vac,home-season,home-play,home-group,home-tt,home-exams,home-next' && JSON.stringify(L.off) === JSON.stringify(['planner-goal']), '새 버전의 기능 이름은 지우지 않고 제자리에: ' + JSON.stringify(L));
     // 다른 기기에서 배치가 바뀌면(계정 동기화) 이 화면도 바로
     await page.evaluate(() => App.store.update((st) => { st.settings.layout = { tabs: ['plan', 'home', 'board', 'timer', 'review', 'stats'], off: ['board'] }; }));
     await page.waitForTimeout(150);
