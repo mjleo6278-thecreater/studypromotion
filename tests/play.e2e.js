@@ -130,8 +130,9 @@ const noWide = (p) => p.evaluate(() => document.documentElement.scrollWidth <= i
   await page.waitForTimeout(300);
   await shot(page, '12-school-bell');
   assert(await page.evaluate(() => !App.timerLive() && App.store.get().sessions.length === 1), '종이 치면 타이머가 끝나고 기록됨');
-  await page.evaluate(() => document.querySelectorAll('.ui-back.in').length).then(async (k) => { if (k) await page.keyboard.press('Escape'); });
-  await page.waitForTimeout(400);
+  await page.waitForSelector('.ui-back.in'); // '집중 끝! 이어서 무엇을 할까요?'
+  await page.keyboard.press('Escape');
+  await page.waitForSelector('.ui-back', { state: 'detached' });
   await page.evaluate(() => App.go('school'));
   await page.waitForSelector('[data-sc="sit"]');
   assert(/2교시[\s\S]*출석/.test(await text(page, '.sc-list')) && /3교시 자리 맡아 두기/.test(await text(page, '.sc-act')), '2교시 출석, 쉬는 시간에는 3교시 자리 맡아 두기');
