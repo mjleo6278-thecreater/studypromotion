@@ -39,6 +39,9 @@
  *   POST /season  Authorization: Bearer <확인표>  { d: { 날짜: 분 }, k 등급, name 별명(처음 참여할 때) } · { name, rename: true } · { leave: true }
  *   타이머·스톱워치·잠금 타이머로 잰 시간만 (앱이 직접 기록을 빼고 보낸다). 사람 번호는 'season:' + 사용자 번호의 SHA-256
  *
+ * 한 수 대국 (v5.3, 앱 쪽은 js/match.js, 서버 쪽 처리와 약속은 worker/src/match.js). 체스 규칙은 앱과 같은 js/chess.js. AI 도우미 설정과 상관없다
+ *   GET·POST /match  Authorization: Bearer <확인표>  { op: 'sync' | 'new' | 'peek' | 'join' | 'move' | 'resign' | 'cancel' | 'name', ... }
+ *
  * 말로 복습: 같은 뜻인지 묻기 (v4.5.1, 앱 쪽은 js/voice.js). 카드 뜻과 글자가 달라 앱이 틀렸다고 볼 때만 묻는다
  *   POST /judge  Authorization: Bearer <확인표>   { q: 문제 낱말, a: 카드의 뜻, said: [음성 인식이 적은 글 1~3개] }
  *   답:          { ok: true|false, left: 299 } 또는 { ok, unlimited: true }. 세컨드 하루 횟수와 따로 센다(JUDGE_LIMIT)
@@ -58,6 +61,7 @@
  *   OWNER_EMAILS         횟수 제한이 없는 구글 계정 이메일 (쉼표로 여러 개). 공개 저장소에 적지 않는다
  */
 import { groupOp, GROUP_STORE, OPS as GROUP_OPS } from './group.js';
+import { matchOp, MATCH_STORE, OPS as MATCH_OPS } from './match.js';
 import { seasonOp, SEASON, SEASON_STORE, cleanDays, cleanName as cleanSeasonName, kstDay } from './season.js';
 
 const JWKS_URL = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -186,6 +190,10 @@ export class Counter {
     if (String(msg.op).startsWith('group-')) { // 그룹 스터디 저장소 (group.js). 못 하면 400(서버 문제면 503)
       const r = await groupOp(this.state.storage, msg);
       return Response.json(r, { status: r && r.error ? (r.error === 'server' ? 503 : 400) : 200 });
+    }
+    if (String(msg.op).startsWith('match-')) { // 한 수 대국 저장소 (match.js)
+      const r = await matchOp(this.state.storage, msg);
+      return Response.json(r, { status: r && r.error ? 400 : 200 });
     }
     const { op, day, limit, q, at, again } = msg;
     const st = this.state.storage, key = 'n:' + day;
@@ -482,6 +490,30 @@ async function judge(request, env, deps, now, json) {
 
 /* ---------- 요청 처리 ---------- */
 // deps: 테스트에서 시계(now)와 열쇠 받아 오기(fetch)를 바꿔 끼운다
+/* ---------- 한 수 대국 요청 (v5.3, 자세한 약속은 match.js) ---------- */
+async function match(request, env, deps, now, json) {
+  const bearer = /^Bearer\s+(\S+)$/i.exec(request.headers.get('Authorization') || '');
+  let user = null;
+  if (bearer) {
+    try { user = await verifyToken(bearer[1], env.FIREBASE_PROJECT_ID, { now, fetch: deps.fetch }); }
+    catch (e) { return json({ error: 'server' }, 503); }
+  }
+  if (!user) return json({ error: 'login' }, 401);
+  let body = {};
+  if (request.method === 'POST') {
+    try { const raw = await request.text(); body = raw.length <= 4000 ? JSON.parse(raw) : null; } catch (e) { body = null; }
+    if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'bad' }, 400);
+  }
+  const op = request.method === 'GET' ? 'get' : String(body.op || '');
+  if (!MATCH_OPS.includes(op)) return json({ error: 'bad' }, 400);
+  const id = await fingerprint('match:' + user.sub);
+  const store = env.COUNTER.get(env.COUNTER.idFromName(MATCH_STORE));
+  try {
+    const res = await store.fetch('https://match/', { method: 'POST', body: JSON.stringify({ op: 'match-' + op, id, at: now, b: body }) });
+    return json(await res.json(), res.status);
+  } catch (e) { console.error(JSON.stringify({ at: 'match', op, error: String((e && e.message) || e).slice(0, 200) })); return json({ error: 'server' }, 503); }
+}
+
 export async function handle(request, env, deps, ctx) {
   deps = deps || {};
   const now = deps.now || Date.now();
@@ -511,6 +543,10 @@ export async function handle(request, env, deps, ctx) {
   if (url.pathname === '/group' && (request.method === 'GET' || request.method === 'POST')) {
     if (origin && allowed.length && !allowed.includes(origin)) return json({ error: 'origin' }, 403);
     return group(request, env, deps, now, json);
+  }
+  if (url.pathname === '/match' && (request.method === 'GET' || request.method === 'POST')) {
+    if (origin && allowed.length && !allowed.includes(origin)) return json({ error: 'origin' }, 403);
+    return match(request, env, deps, now, json);
   }
   if (url.pathname === '/judge' && request.method === 'POST') {
     if (origin && allowed.length && !allowed.includes(origin)) return json({ error: 'origin' }, 403);
