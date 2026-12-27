@@ -635,6 +635,17 @@
     return { items: all.slice(0, n), more: all.length - n, total: all.length };
   }
 
+  // 달력 칸에 적을 이름: 인강 강(5.2)과 이은 할 일은 '수1 개념 · 5강'이 좁은 칸에서 잘려도 몇 강인지 보이게 '5강 수1 개념'으로
+  function chipTitle(state, t) {
+    if (!t.topicId) return t.title;
+    const find = (id) => (state.topics || []).find((n) => n.id === id);
+    let n = find(t.topicId), step = '';
+    if (n && !n.lec && n.parentId) { step = n.title; n = find(n.parentId); } // 단계 칸(강 듣기 등)
+    if (!n || !n.lec || !t.title.includes(n.lec + '강')) return t.title;
+    const course = find(n.parentId);
+    return [n.lec + '강', step, course && course.title].filter(Boolean).join(' ');
+  }
+
   const api = {
     WD, REP_MAX, dayTitle, shortDay, relDay, nextExam, examsOn, examDayName, ddayText, weekKeys,
     dayTasks, undated, overdue, missedYesterday, daySummary, studyMinutes, taskMinutes, taskColor,
@@ -642,7 +653,7 @@
     topicComplete, linkState, syncLinked, setDone, topicTask, scopeChoices, noteOf, setNote,
     DEFAULT_SLOTS, slotList, ensureSlots, slotOf, setSlot, addSlot, renameSlot, removeSlot, moveSlot, sortDay, dayList,
     markOf, nextMark, setMark, teacherList, teachersOn, reviewedOn, toggleReview, addTeacher, editTeacher, removeTeacher, moveTeacher,
-    monthDays, shiftMonth, monthCell,
+    monthDays, shiftMonth, monthCell, chipTitle,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

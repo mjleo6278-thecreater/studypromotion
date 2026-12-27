@@ -573,3 +573,19 @@ test('달력 보기(5.4): 그달 날짜·빈칸, 달 넘기기, 칸 차례와 +n
   assert.deepStrictEqual([P.monthCell(st, TODAY, 3).items.length, P.monthCell(st, TODAY, 3).more], [3, 0], '딱 세 줄이면 모두');
   assert.deepStrictEqual(P.monthCell(st, '2026-11-18', 3), { items: [], more: 0, total: 0 });
 });
+
+test('달력 칸 이름(5.4): 인강 강과 이은 할 일은 몇 강인지부터', () => {
+  const topics = [
+    { id: 'c', examId: 'e1', parentId: null, title: '수학' },
+    { id: 'k', examId: 'e1', parentId: 'c', title: '수1 개념', course: { n: 2, steps: ['강 듣기'] } },
+    { id: 'l5', examId: 'e1', parentId: 'k', title: '5강', lec: 5 },
+    { id: 's5', examId: 'e1', parentId: 'l5', title: '강 듣기', step: 0 },
+    { id: 'z', examId: 'e1', parentId: 'c', title: '3단원' },
+  ];
+  const st = { topics };
+  assert.strictEqual(P.chipTitle(st, task({ title: '수1 개념 · 5강', topicId: 'l5' })), '5강 수1 개념');
+  assert.strictEqual(P.chipTitle(st, task({ title: '5강 · 강 듣기', topicId: 's5' })), '5강 강 듣기 수1 개념');
+  assert.strictEqual(P.chipTitle(st, task({ title: '내가 고친 이름', topicId: 'l5' })), '내가 고친 이름', '이름을 고쳤으면 그대로');
+  assert.strictEqual(P.chipTitle(st, task({ title: '3단원', topicId: 'z' })), '3단원');
+  assert.strictEqual(P.chipTitle(st, task({ title: '없는 범위', topicId: 'gone' })), '없는 범위');
+});
