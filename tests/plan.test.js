@@ -553,3 +553,23 @@ test('플래너 4.8.1: 어제 못 끝낸 일만 묻고, 그 전 날 일은 묻�
   assert.ok(!next.some((t) => t.id === old1.id), '그제 일은 계속 묻지 않음');
   assert.deepStrictEqual(P.missedYesterday(st.tasks, null), [], '날짜가 이상하면 빈 목록');
 });
+
+test('달력 보기(5.4): 그달 날짜·빈칸, 달 넘기기, 칸 차례와 +n', () => {
+  const M = P.monthDays('2026-12-28');
+  assert.deepStrictEqual([M.y, M.m, M.blanks, M.keys.length, M.keys[0], M.keys[30]], [2026, 12, 2, 31, '2026-12-01', '2026-12-31']);
+  assert.strictEqual(P.monthDays('2028-02-10').keys.length, 29, '윤년');
+  assert.strictEqual(P.shiftMonth('2026-12-31', 1, '2026-11-17'), '2027-01-01', '해가 넘어감');
+  assert.strictEqual(P.shiftMonth('2026-12-31', -1, '2026-11-17'), '2026-11-17', '오늘이 있는 달이면 오늘');
+  const rep = task({ title: '영단어', rep: { id: 'r', days: [2] } });
+  const a = task({ title: '수학' }), b = task({ title: '국어', done: true });
+  const ev = (o) => Object.assign({ id: 'e' + (++n), kind: 'other', title: '학원', date: TODAY, start: '18:00', end: '20:00', repeat: null, skip: [] }, o);
+  const st = { subjects: [], topics: [], exams: [{ id: 'x', name: '기말', date: TODAY }], tasks: [rep, a, b], events: [ev(), ev({ taskId: a.id, title: '' })] };
+  const kinds = (c) => c.items.map((i) => (i.kind === 'task' ? i.x.title : i.kind)).join();
+  const all = P.monthCell(st, TODAY, 9);
+  assert.strictEqual(kinds(all), 'exam,수학,국어,event,영단어', '할 일과 이은 일정은 한 번만, 반복은 맨 뒤');
+  const c = P.monthCell(st, TODAY, 3);
+  assert.deepStrictEqual([kinds(c), c.more, c.total], ['exam,수학', 3, 5], '세 줄이 넘으면 두 줄과 +3');
+  st.tasks = [a, b]; st.events = [];
+  assert.deepStrictEqual([P.monthCell(st, TODAY, 3).items.length, P.monthCell(st, TODAY, 3).more], [3, 0], '딱 세 줄이면 모두');
+  assert.deepStrictEqual(P.monthCell(st, '2026-11-18', 3), { items: [], more: 0, total: 0 });
+});

@@ -607,6 +607,34 @@
     return true;
   }
 
+  /* ---------- 달력 보기 (v5.4) ---------- */
+  // 그달의 날짜들과 1일 앞 빈칸 수 (일요일부터). key는 그달의 아무 날
+  function monthDays(key) {
+    const y = +key.slice(0, 4), m = +key.slice(5, 7);
+    const last = new Date(y, m, 0).getDate();
+    return { y, m, blanks: new Date(y, m - 1, 1).getDay(), keys: Array.from({ length: last }, (_, i) => `${key.slice(0, 7)}-${String(i + 1).padStart(2, '0')}`) };
+  }
+  // 달을 넘기면 고를 날: 오늘이 있는 달이면 오늘, 아니면 1일
+  function shiftMonth(key, n, today) {
+    const d = new Date(+key.slice(0, 4), +key.slice(5, 7) - 1 + n, 1);
+    const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+    return today && today.slice(0, 7) === ym ? today : ym + '-01';
+  }
+  // 달력 한 칸에 적을 것: 시험 → 할 일 → 일정 → 반복 할 일 (날마다 하는 일이 칸을 다 차지하지 않게).
+  // 그날 할 일과 이은 일정은 할 일로 한 번만. max줄이 넘으면 마지막 줄은 '+n'. 반환 { items: [{ kind: 'exam'|'task'|'event', x }], more, total }
+  function monthCell(state, key, max, opts) {
+    const list = dayList(state, key, opts).list;
+    const ids = new Set(list.map((t) => t.id));
+    const all = [
+      ...examsOn(state.exams, key, state.topics).map((x) => ({ kind: 'exam', x })),
+      ...list.filter((t) => !t.rep).map((x) => ({ kind: 'task', x })),
+      ...S.forDay(state.events || [], key).filter((o) => !ids.has(o.ev.taskId)).map((x) => ({ kind: 'event', x })),
+      ...list.filter((t) => t.rep).map((x) => ({ kind: 'task', x })),
+    ];
+    const n = all.length > max ? max - 1 : all.length;
+    return { items: all.slice(0, n), more: all.length - n, total: all.length };
+  }
+
   const api = {
     WD, REP_MAX, dayTitle, shortDay, relDay, nextExam, examsOn, examDayName, ddayText, weekKeys,
     dayTasks, undated, overdue, missedYesterday, daySummary, studyMinutes, taskMinutes, taskColor,
@@ -614,6 +642,7 @@
     topicComplete, linkState, syncLinked, setDone, topicTask, scopeChoices, noteOf, setNote,
     DEFAULT_SLOTS, slotList, ensureSlots, slotOf, setSlot, addSlot, renameSlot, removeSlot, moveSlot, sortDay, dayList,
     markOf, nextMark, setMark, teacherList, teachersOn, reviewedOn, toggleReview, addTeacher, editTeacher, removeTeacher, moveTeacher,
+    monthDays, shiftMonth, monthCell,
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Plan = api;

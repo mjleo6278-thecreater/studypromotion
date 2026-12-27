@@ -2,7 +2,7 @@
 //  ① 하루 보기: 주간 띠·날짜 넘기기·D-day  ② 할 일 추가(반복)·고치기·지우기  ③ 미루기·옮기기(달력 창)
 //  ④ 지난 날 못 한 일 가져오기  ⑤ 목표·돌아보기·홈의 오늘 할 일  ⑥ 주간 보기
 //  ⑦ 범위에서 고르기, 범위와 할 일 두 방향 체크(공부 시간 한 번만)  ⑧ 범위 탭 '플래너에 넣기' → 아무 날
-//  ⑨ ▶ 공부 시작 → '하는 중', 잰 시간이 줄에  ⑩ 날짜 안 정한 할 일  ⑪ 과목 만들기 링크  ⑫ 화면 크기
+//  ⑬ 달력 보기(5.4)  ⑨ ▶ 공부 시작 → '하는 중', 잰 시간이 줄에  ⑩ 날짜 안 정한 할 일  ⑪ 과목 만들기 링크  ⑫ 화면 크기
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
@@ -318,6 +318,47 @@ function seed() {
   assert(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), '폰 화면에서 가로로 넘치지 않음 (하루)');
   await page.tap('[data-pl-mode="week"]');
   assert(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), '폰 화면에서 가로로 넘치지 않음 (주간)');
+  await ctx.close();
+
+  /* ===== ⑬ 달력 보기 (5.4) ===== */
+  ({ ctx, page } = await open());
+  await page.evaluate(() => App.store.update((st) => {
+    for (let i = 0; i < 4; i++) st.tasks.push({ id: 'z' + i, title: '스무날 할 일 ' + i, subjectId: 's2', due: '2026-11-20', done: i === 0, createdAt: 50 + i });
+    st.events.push({ id: 'v1', kind: 'other', title: '학원', subjectId: null, taskId: null, date: '2026-11-19', start: '18:00', end: '20:00', repeat: null, skip: [], createdAt: 1 });
+  }));
+  await page.tap('[data-pl-mode="month"]');
+  const mc = (d) => `#pl-month [data-pl-mc="${d}"]`;
+  const chips = (d) => page.$$eval(mc(d) + ' .pl-chip', (els) => els.map((e) => e.textContent).join('|'));
+  assert(await page.isVisible('#pl-month') && await page.isHidden('#pl-day') && await page.isHidden('#pl-week') && (await page.$$('#pl-month .pl-mc')).length === 30, '달력 보기: 11월 30칸');
+  assert(await chips('2026-11-19') === '국어 프린트|18시 학원' && await chips('2026-11-30') === '기말고사', '칸에 할 일·일정·시험 이름');
+  assert(await chips('2026-11-20') === '스무날 할 일 0|스무날 할 일 1' && (await page.textContent(mc('2026-11-20') + ' .pl-chip-n')) === '+2' && (await page.$$(mc('2026-11-20') + ' .pl-chip.done')).length === 1, '세 줄이 넘으면 +2, 끝낸 일은 흐리게');
+  await page.tap(mc('2026-11-19'));
+  await page.waitForTimeout(500);
+  const seen = await page.evaluate(() => { const c = document.querySelector('.pl-mc.on').getBoundingClientRect(), h = document.querySelector('#pl-month-day .pl-item').getBoundingClientRect(), n = document.querySelector('nav.tabs').getBoundingClientRect(); return c.top > 50 && h.bottom <= n.top + 1; });
+  assert(/11월 19일/.test(await page.textContent('#pl-month-day h2')) && seen, '날짜를 누르면 아래에 그날 할 일, 누른 칸과 첫 할 일이 한 화면에');
+  await page.tap('#pl-month-day [data-pl-id="f1"] .pl-mark');
+  await page.waitForTimeout(150);
+  assert((await task(page, 'f1')).done && await page.isVisible(mc('2026-11-19') + ' .pl-chip.done'), '달력에서 체크하면 칸도 흐려짐');
+  await page.tap('#pl-month-day [data-pl-add]');
+  assert((await page.$eval('#pl-date', (i) => i.value)) === '2026-11-19', '달력에서 할 일 추가: 고른 날짜로');
+  await page.fill('#pl-title', '영작 고치기');
+  await page.tap('#pl-save');
+  await page.waitForTimeout(200);
+  assert(/영작 고치기/.test(await chips('2026-11-19')), '넣은 할 일이 칸에 바로');
+  await page.reload();
+  await page.waitForFunction(() => window.Planner);
+  assert(await page.evaluate(() => Planner.mode) === 'month' && await page.isVisible('#pl-month'), '다시 열어도 달력 보기');
+  await page.tap('#pl-month [data-pl-mnav="1"]');
+  assert(/2026년 12월/.test(await page.textContent('#pl-month .pl-week-top b')) && /12월 1일/.test(await page.textContent('#pl-month-day h2')), '다음 달은 1일부터');
+  await page.tap('#pl-month [data-pl-today]');
+  assert(/11월 17일/.test(await page.textContent('#pl-month-day h2')), "'오늘'로 돌아옴");
+  await page.tap(mc('2026-11-20'));
+  await page.waitForTimeout(400);
+  await page.tap('#pl-month-day [data-pl-open]');
+  assert(await page.isVisible('#pl-day') && /11월 20일/.test(await sumTitle(page)), "'하루 보기'로 그날을 엶");
+  await page.tap('[data-pl-mode="month"]');
+  await page.setViewportSize({ width: 320, height: 640 });
+  assert(!(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)), '좁은 폰에서도 달력이 가로로 넘치지 않음');
   await ctx.close();
 
   /* ===== ⑫ 가로 화면: 추가 창이 화면 안에서 스크롤 ===== */
