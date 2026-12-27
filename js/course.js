@@ -6,6 +6,7 @@
  *  - Course.itemHtml: 범위 탭(목록·보드)에서 강좌 항목 대신 그리는 진도표 (js/board.js itemHtml이 부른다)
  *  - Course.openAdd / openEdit: 강좌 넣기·고치기 창
  *  - Course.ask: 타이머·스톱워치가 끝났을 때(또는 홈 '오늘 할 범위'에서 강을 체크할 때) '14강, 무엇을 했어요?'
+ *  - Course.openDates: 남은 강을 날짜에 나눠 플래너에 넣기 (5.4, 계산은 js/lecplan.js)
  *  - Course.openGoals: 방학 목표 만들기 (줄글 창 대신 고르기: 인강 강좌 / 교재 / 기출 n회독 / 단어 n개 / 직접 쓰기)
  */
 (function (root) {
@@ -81,25 +82,31 @@
     const due = dueOf(n, ex);
     const pc = Scope.coursePace(g, due, Date.now());
     const finished = g.total > 0 && g.doneLec === g.total;
-    const cur = g.cur >= 0 ? g.rows[g.cur] : null;
+    const cur0 = g.cur >= 0 ? g.rows[g.cur] : null;
+    // 날짜를 나눴으면(5.4) 그 계획의 오늘 강이 지금 강
+    const ps = !finished && canPlan() ? LecPlan.status(st(), n.id, todayKey(), g) : null;
+    const todayLecs = ps ? ps.today.filter((x) => !x.cell) : [];
+    const curRow = todayLecs.length && !ps.lateLec ? todayLecs[0].row : cur0; // 밀린 강이 있으면 그것부터
+    const cur = curRow;
     const open = opened.has(n.id);
     // 지금 강 둘레만 (앞 1강, 뒤 3강). 다 끝냈으면 마지막 3강
     let from = 0, to = g.rows.length;
     if (!open && g.rows.length > 6) {
       if (g.cur < 0) from = g.rows.length - 3;
-      else { from = Math.max(0, g.cur - 1); to = Math.min(g.rows.length, from + 5); from = Math.max(0, to - 5); }
+      else { from = Math.max(0, Math.min(g.cur, g.rows.indexOf(curRow)) - 1); to = Math.min(g.rows.length, from + 5); from = Math.max(0, to - 5); }
     }
     const shown = g.rows.slice(from, to);
     const hidden = g.rows.length - shown.length;
     const cols = g.steps.length || 1;
     const meta = [];
     if (finished) meta.push(`<b>다 했어요 ${A.chessHtml ? A.chessHtml('♛') : '♛'}</b>`);
+    else if (ps) meta.push(`<b>오늘: ${esc(todayWords(ps) || '쉬는 날')}</b>`);
     else if (cur) meta.push(`<b>오늘: ${esc(cur.node.title)}</b>`);
-    if (!finished && pc && pc.perDay) meta.push(pc.days < 0 ? '마감이 지났어요' : `하루 ${pc.perDay}강씩`);
+    if (!finished && !ps && pc && pc.perDay) meta.push(pc.days < 0 ? '마감이 지났어요' : `하루 ${pc.perDay}강씩`);
     if (!finished && due) meta.push(`${md(due)}까지`);
     const head = g.steps.map((t) => `<th scope="col"><span>${esc(t)}</span></th>`).join('');
-    const body = shown.map((r) => `<tr class="${g.rows[g.cur] === r ? 'cur' : ''}${r.all ? ' all' : ''}"><th scope="row">${esc(r.node.title)}</th>` +
-      r.cells.map((c) => `<td><button type="button" class="crs-cell${c.done ? ' on' : ''}" data-crs-cell="${esc(c.id)}" aria-pressed="${c.done}" aria-label="${esc(r.node.title)} ${esc(c.step)}${c.done ? ' 했음' : ''}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.4 3.4L15.5 6.5"/></svg></button></td>`).join('') +
+    const body = shown.map((r) => `<tr class="${curRow === r ? 'cur' : ''}${r.all ? ' all' : ''}"><th scope="row">${esc(r.node.title)}${dateTag(ps, r.node.id, r.all)}</th>` +
+      r.cells.map((c) => `<td><button type="button" class="crs-cell${c.done ? ' on' : ''}" data-crs-cell="${esc(c.id)}" aria-pressed="${c.done}" aria-label="${esc(r.node.title)} ${esc(c.step)}${c.done ? ' 했음' : ''}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10.5l3.4 3.4L15.5 6.5"/></svg></button>${dateTag(ps, c.id, c.done)}</td>`).join('') +
       (r.cells.length < cols ? '<td></td>'.repeat(cols - r.cells.length) : '') + '</tr>').join('');
     const toggle = g.rows.length > 6 ? `<button type="button" class="crs-more" data-crs-open="${esc(n.id)}" aria-expanded="${open}">${open ? '지금 강 둘레만 보기 ▴' : `전체 ${g.total}강 보기 ▾`}</button>` : '';
     return `<li class="bitem crs${finished ? ' s-all' : g.doneCells ? ' s-some' : ' s-none'}" data-id="${esc(n.id)}" style="--d:${opts.depth || 0}">
@@ -112,11 +119,161 @@
       <div class="crs-body">
         <div class="crs-meta">${meta.join('<i>·</i>')}<span class="crs-pct">${g.pct}%</span></div>
         <div class="crs-bar" aria-hidden="true"><div style="width:${g.pct}%"></div></div>
-        <div class="crs-wrap"><table class="crs-grid" style="--cols:${cols}"><thead><tr><th scope="col">강</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
+        ${finished ? '' : planBar(n, ps)}
+        <div class="crs-wrap"><table class="crs-grid${ps ? ' dated' : ''}" style="--cols:${cols}"><thead><tr><th scope="col">강</th>${head}</tr></thead><tbody>${body}</tbody></table></div>
         <div class="crs-foot">${toggle}${hidden && !open ? `<span class="crs-hid">${g.total}강 중 ${shown.length}강만 보여요</span>` : ''}
           ${!finished && cur ? `<button type="button" class="btn sm crs-play" data-crs-focus="${esc(cur.node.id)}" data-feature="timer">${A.ic('play')}${esc(cur.node.title)} 시작</button>` : ''}</div>
       </div>
     </li>`;
+  }
+
+  /* ---------- 날짜 자동으로 나누기 (5.4) ---------- */
+  const canPlan = (id) => {
+    if (!root.LecPlan || (root.Features && !root.Features.on('plan'))) return false;
+    if (!id) return true;
+    const g = Scope.courseGrid(st().topics, id);
+    return !!g && g.doneLec < g.total;
+  };
+  const sd = (k) => { const d = new Date(k + 'T12:00'); return `${d.getMonth() + 1}/${d.getDate()}`; };
+  const wdOf = (k) => '일월화수목금토'[new Date(k + 'T12:00').getDay()];
+  const dayWords = (k) => `${md(k)} (${wdOf(k)})`;
+  const nosOf = (list) => list.map((x) => x.row.no).join('·') + '강';
+  // '5·6강, 4강 복습'
+  function todayWords(ps) {
+    const l = ps.today.filter((x) => !x.cell), r = ps.today.filter((x) => x.cell);
+    return [l.length ? nosOf(l) : '', r.length ? nosOf(r) + ' ' + r[0].cell.step : ''].filter(Boolean).join(', ');
+  }
+  function dateTag(ps, id, done) {
+    const k = ps && ps.dates.get(id);
+    return k ? `<small class="crs-date${!done && k < todayKey() ? ' late' : ''}">${sd(k)} ${wdOf(k)}</small>` : '';
+  }
+  const perWords = (r) => (r.min === r.max ? `하루 ${r.max}강` : `하루 ${r.min}~${r.max}강`);
+  // 진도표 위 띠: 아직 안 나눴으면 단추, 나눴으면 설정과 고치기, 밀렸으면 다시 나누기
+  function planBar(n, ps) {
+    if (!canPlan()) return '';
+    const btn = (act, label, cls) => `<button type="button" class="btn sm${cls || ''}" data-crs-dates="${act}" data-id="${esc(n.id)}">${label}</button>`;
+    if (!ps) return `<div class="crs-plan"><span>남은 강을 날마다 나눠 플래너에 넣어요</span>${btn('open', '날짜 나누기')}</div>`;
+    const late = [ps.lateLec ? `강 ${ps.lateLec}개` : '', ps.lateRev ? `복습 ${ps.lateRev}개` : ''].filter(Boolean).join(', ');
+    if (late || ps.none) {
+      const o = replanOpts(n), r = LecPlan.build(st().topics, n.id, o);
+      const why = late ? `${late} 밀렸어요` : `날짜 없는 강이 ${ps.none}개 있어요`;
+      const how = !r ? '끝낼 날이 지났어요. 날짜를 다시 골라 주세요' : r.over ? `${md(o.end)}까지 다 넣기 어려워요. 날짜를 다시 골라 주세요` : `다시 나누면 ${r.lecs ? perWords(r) + ', ' : ''}${dayWords(r.end)}에 끝나요`;
+      return `<div class="crs-plan late"><span><b>${why}</b><br>${how}</span>${r && !r.over ? btn('again', '다시 나누기', ' primary') : btn('open', '날짜 고르기', ' primary')}${r && !r.over ? btn('open', '고치기') : ''}</div>`;
+    }
+    const o = LecPlan.settingsOf(n);
+    const off = LecPlan.ALL_DAYS.filter((d) => !o.wds.includes(d)).map((d) => '일월화수목금토'[d]);
+    const last = [...ps.dates.values()].reduce((a, k) => (k > a ? k : a), '');
+    return `<div class="crs-plan"><span><b>날짜 계획</b>${off.length ? ` · ${off.length === 1 ? off[0] + '요일은' : off.join('·')} 쉬어요` : ''}${last ? ` · ${dayWords(last)}에 끝나요` : ''}</span>${btn('open', '고치기')}</div>`;
+  }
+  const replanOpts = (n) => Object.assign(LecPlan.settingsOf(n, dueOf(n, examOf(n.examId))), { start: LecPlan.startDay(st(), n.id, todayKey()) });
+  // 나눈 것을 넣고, 되돌릴 수 있게 알린다
+  function applyDates(id, o, again) {
+    const snap = LecPlan.snapshot(st(), id);
+    let r = null;
+    store.update((s) => { r = LecPlan.apply(s, id, o, { uid, now: Date.now() }); });
+    if (!r) { toast('나눌 날짜가 없어요. 날짜를 다시 골라 주세요'); return; }
+    toast(`${again ? '다시 나눴어요' : '플래너에 넣었어요'} · ${dayWords(r.end)}에 끝나요`, { action: '되돌리기', onAction: () => { store.update((s) => LecPlan.restore(s, id, snap)); toast('되돌렸어요'); } });
+  }
+  function openDates(id) {
+    const n = st().topics.find((x) => x.id === id);
+    if (!Scope.isCourse(n) || !canPlan(id)) return;
+    const g = Scope.courseGrid(st().topics, id);
+    const tk = todayKey(), tmr = addDays(tk, 1);
+    const had = LecPlan.status(st(), id, tk, g);
+    const o = replanOpts(n);
+    if (!isKey(o.end) || o.end < tk) o.end = addDays(tk, 30);
+    const rev = g.steps.includes('복습') && g.steps.length > 1;
+    const chip = (name, v, label, on) => `<button type="button" class="chip${on ? ' active' : ''}" data-cd-${name}="${v}" aria-pressed="${on}">${label}</button>`;
+    const GAP = { 0: '다음 듣는 날', 3: '3일 뒤', 7: '일주일 뒤' };
+    const chips = {
+      mode: () => chip('mode', 'end', '끝낼 날에 맞추기', o.mode === 'end') + chip('mode', 'per', '하루 몇 강씩', o.mode === 'per'),
+      wds: () => [1, 2, 3, 4, 5, 6, 0].map((d) => chip('wd', d, '일월화수목금토'[d], o.wds.includes(d))).join(''),
+      start: () => chip('start', tk, '오늘부터', o.start === tk) + chip('start', tmr, '내일부터', o.start === tmr),
+      gap: () => LecPlan.GAPS.map((v) => chip('gap', v, GAP[v], o.gap === v)).join(''),
+    };
+    const left = g.total - g.doneLec;
+    const body = `<p class="muted small cd-sub">${esc(n.title)} · 남은 ${left}강</p>
+      <div class="field"><span>어떻게 나눌까요</span><div class="lock-chips crs-chips" data-cd="mode">${chips.mode()}</div></div>
+      <div class="field" id="cd-end-f"><span>끝낼 날</span><input type="date" id="cd-end" min="${tk}" value="${o.end}"></div>
+      <label class="field" id="cd-per-f">하루에<span class="crs-num"><input id="cd-per" type="number" inputmode="numeric" min="1" max="${LecPlan.PER_MAX}" value="${o.per}"> 강씩</span></label>
+      <div class="field"><span>인강 듣는 요일</span><div class="lock-chips crs-chips cd-wds" data-cd="wds">${chips.wds()}</div></div>
+      <div class="field"><span>시작</span><div class="lock-chips crs-chips" data-cd="start">${chips.start()}</div></div>
+      ${rev ? `<div class="field"><span>복습은 다른 날에 <small>강을 들은 뒤 언제</small></span><div class="lock-chips crs-chips" data-cd="gap">${chips.gap()}</div></div>` : ''}
+      <div class="crs-preview" id="cd-prev" aria-live="polite"></div>
+      <div class="cd-week" id="cd-week"></div>
+      <div class="ask-actions">${had ? '<button type="button" class="btn link cd-clear" data-cd-clear>계획 지우기</button>' : ''}<button type="button" class="btn" data-cd-cancel>취소</button><button type="button" class="btn primary" data-cd-ok>플래너에 넣기</button></div>`;
+    const draw = (box) => {
+      Object.keys(chips).forEach((k) => { const el = box.querySelector(`[data-cd="${k}"]`); if (el) el.innerHTML = chips[k](); });
+      box.querySelector('#cd-end-f').hidden = o.mode !== 'end';
+      box.querySelector('#cd-per-f').hidden = o.mode !== 'per';
+      const r = LecPlan.build(st().topics, id, o);
+      const p = box.querySelector('#cd-prev'), w = box.querySelector('#cd-week');
+      const bad = !o.wds.length ? '인강 듣는 요일을 하나 이상 골라 주세요.' : o.mode === 'per' && !(o.per >= 1) ? '하루에 몇 강씩 들을지 적어 주세요.' : !r ? '이 사이에 듣는 요일이 없어요. 날짜나 요일을 바꿔 주세요.' : '';
+      box.querySelector('[data-cd-ok]').disabled = !!bad;
+      if (bad) { p.textContent = bad; w.innerHTML = ''; return; }
+      const due = dueOf(n, examOf(n.examId));
+      p.innerHTML = (r.lecs ? `${r.lecs}강을 ${r.days}일에 나누면 <b>${perWords(r)}</b>이고, ` : '남은 복습을 나누면 ') + `<b>${dayWords(r.end)}</b>에 끝나요` +
+        (r.over ? `<br>끝낼 날 뒤로 밀리는 복습이 ${r.over}개 있어요.` : '') +
+        (o.mode === 'per' && due && r.end > due ? `<br>마감(${md(due)})보다 늦어요.` : '') +
+        (r.max >= 5 ? '<br>하루에 듣는 강이 많아요. 날짜나 요일을 늘려 보세요.' : '');
+      const cells = [];
+      for (let i = 0; i < 7; i++) {
+        const k = addDays(o.start, i), its = r.items.filter((x) => x.key === k);
+        const l = its.filter((x) => !x.cell), v = its.filter((x) => x.cell);
+        const nums = (a) => (a.length > 2 ? `${a[0].row.no}~${a[a.length - 1].row.no}` : a.map((x) => x.row.no).join('·'));
+        cells.push(`<div class="cd-day${its.length ? '' : ' off'}"><small>${wdOf(k)}<br>${sd(k)}</small>${its.length ? `<b>${l.length ? nums(l) + '강' : ''}</b><em>${v.length ? '복습 ' + nums(v) : ''}</em>` : `<b>${o.wds.includes(new Date(k + 'T12:00').getDay()) ? '없음' : '쉼'}</b>`}</div>`);
+      }
+      w.innerHTML = `<span class="cd-week-t">첫 주 미리 보기</span><div class="cd-days">${cells.join('')}</div>`;
+    };
+    // 날짜 고르기(달력 시트)를 이 위에 띄우므로 시트가 아니라 강좌 넣기 창과 같은 창으로 연다
+    const back = doc.createElement('div');
+    back.className = 'ask-backdrop';
+    back.id = 'cd-dlg';
+    back.innerHTML = `<div class="ask-box crs-box cd-sheet" role="dialog" aria-modal="true" aria-labelledby="cd-title"><h2 id="cd-title">날짜 자동으로 나누기</h2>${body}</div>`;
+    doc.body.appendChild(back);
+    const box = back.firstElementChild, before = doc.activeElement;
+    const p = new Promise((done) => {
+      const close = (v) => { back.remove(); if (before && doc.contains(before)) before.focus({ preventScroll: true }); done(v); };
+      back.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); close(undefined); } });
+      box.addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        const d = b.dataset;
+        if ('cdMode' in d) o.mode = d.cdMode;
+        else if ('cdWd' in d) { const v = +d.cdWd; o.wds = o.wds.includes(v) ? o.wds.filter((x) => x !== v) : o.wds.concat(v).sort(); }
+        else if ('cdStart' in d) o.start = d.cdStart;
+        else if ('cdGap' in d) o.gap = +d.cdGap;
+        else if ('cdClear' in d) { close('clear'); return; }
+        else if ('cdCancel' in d) { close(undefined); return; }
+        else if ('cdOk' in d) { close('ok'); return; }
+        else return;
+        const attr = [...b.attributes].find((x) => x.name.startsWith('data-cd-'));
+        draw(box);
+        const again = box.querySelector(`[${attr.name}="${attr.value}"]`);
+        if (again) again.focus({ preventScroll: true });
+      });
+    });
+    if (root.UI) root.UI.enhanceInputs(box);
+    // 값이 그대로면 다시 그리지 않는다: 칸을 벗어나며 칩을 누를 때(change) 칩이 바뀌어 누르기가 사라지지 않게
+    const read = () => {
+      const end = box.querySelector('#cd-end').value || '', per = Math.min(LecPlan.PER_MAX, Math.max(0, Math.round(+box.querySelector('#cd-per').value || 0)));
+      if (end === o.end && per === o.per) return;
+      o.end = end; o.per = per;
+      draw(box);
+    };
+    box.addEventListener('input', read);
+    box.addEventListener('change', read);
+    draw(box);
+    box.querySelector('[data-cd-mode].active').focus({ preventScroll: true });
+    p.then((v) => {
+      if (v === 'ok') applyDates(id, o);
+      else if (v === 'clear') {
+        const snap = LecPlan.snapshot(st(), id);
+        let k = 0;
+        store.update((s) => { k = LecPlan.clear(s, id); });
+        toast(`날짜 계획을 지웠어요 (플래너 할 일 ${k}개)`, { action: '되돌리기', onAction: () => { store.update((s) => LecPlan.restore(s, id, snap)); toast('되돌렸어요'); } });
+      }
+    });
   }
 
   // 범위 탭(목록·보드)의 진도표 누르기. board.js가 먼저 부른다. 처리했으면 true
@@ -129,6 +286,13 @@
       const was = Scope.leafPct(n) >= 100;
       const got = updateDone((s) => Scope.setDone(s.topics, id, !was, Date.now()));
       if (!was) cheer(id, got);
+      return true;
+    }
+    const dt = e.target.closest('[data-crs-dates]');
+    if (dt) {
+      const n = st().topics.find((x) => x.id === dt.dataset.id);
+      if (n && dt.dataset.crsDates === 'again') applyDates(n.id, replanOpts(n), true);
+      else if (n) openDates(n.id);
       return true;
     }
     const op = e.target.closest('[data-crs-open]');
@@ -378,12 +542,13 @@
     if (ctx.editId) {
       const id = ctx.editId;
       const g = Scope.courseGrid(st().topics, id);
-      const c = g.course;
+      const c = g.course, oldTitle = c.title;
       const lost = g.rows.slice(v.n).some((r) => r.done) || g.rows.slice(0, v.n).some((r) => r.cells.some((x) => x.done && !v.steps.includes(x.step)));
       if (lost && !(await A.ask('줄인 강이나 뺀 칸에 체크한 것이 있어요. 그 체크는 지워져요. 그래도 저장할까요?\n(되돌리기로 되살릴 수 있어요)', { ok: '저장', cancel: '다시 볼게요' }))) return;
       store.update((s) => {
         const r = Scope.editCourse(s.topics, id, { title: v.title, n: v.n, steps: v.steps, due: ctx.due === 'pick' ? v.due : null, min: v.min || null, speed: v.speed }, uid);
         s.topics = r.nodes;
+        if (root.LecPlan) LecPlan.rename(s, id, oldTitle);
       }, { undoable: true });
       close();
       toast(`'${c.title === v.title ? c.title : v.title}' 강좌를 고쳤어요`);
@@ -398,7 +563,7 @@
       s.activeExamId = examId;
     }, { undoable: true });
     close();
-    toast(`'${v.title}' ${v.n}강 진도표를 만들었어요`, { action: '범위에서 보기', onAction: () => reveal(made.id) });
+    toast(`'${v.title}' ${v.n}강 진도표를 만들었어요`, { action: canPlan(made.id) ? '날짜 나누기' : '범위에서 보기', onAction: () => { if (canPlan(made.id)) openDates(made.id); else reveal(made.id); } });
     if (A.view === 'board') reveal(made.id);
   }
   // 범위 탭에서 그 강좌가 보이게
@@ -655,5 +820,5 @@
     });
   }
 
-  root.Course = { itemHtml, onBoardClick, openAdd, openEdit, ask, openGoals, focusLecture, get asking() { return asking; } };
+  root.Course = { itemHtml, onBoardClick, openAdd, openEdit, ask, openGoals, openDates, canPlan, focusLecture, get asking() { return asking; } };
 })(typeof window !== 'undefined' ? window : globalThis);

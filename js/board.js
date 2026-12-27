@@ -1034,7 +1034,7 @@
       if (done) return;
       done = true;
       const v = input.value.trim();
-      if (save && v && v !== n.title) mutate((s) => { s.topics.find((x) => x.id === id).title = v; });
+      if (save && v && v !== n.title) mutate((s) => { const x = s.topics.find((y) => y.id === id), old = x.title; x.title = v; if (window.LecPlan && Scope.isCourse(x)) LecPlan.rename(s, id, old); });
       else render();
     };
     input.addEventListener('keydown', (ev) => {
@@ -1269,7 +1269,7 @@
     } else {
       const p = Scope.progress(st().topics, id, index);
       const crs = Scope.isCourse(n);
-      if (crs) html += mItem('course-edit', '강좌 고치기', { hint: '강 수·할 일·마감' });
+      if (crs) html += mItem('course-edit', '강좌 고치기', { hint: '강 수·할 일·마감' }) + (window.Course && window.Course.canPlan(id) ? mItem('course-dates', '날짜 자동으로 나누기') : '');
       else html += mItem('add', isCard ? '공부할 내용 추가' : '하위 항목 추가');
       if (isCard && window.Course) html += mItem('course-add', '＋ 인강 강좌 넣기');
       html += mItem('rename', '이름 바꾸기');
@@ -1384,6 +1384,7 @@
     closeMenu();
     if (act === 'add') openAdd(id);
     else if (act === 'course-edit' && window.Course) window.Course.openEdit(id);
+    else if (act === 'course-dates' && window.Course) window.Course.openDates(id);
     else if (act === 'course-add' && window.Course) window.Course.openAdd({ examId, subject: n.title });
     else if (act === 'time') openTime(id);
     else if (act === 'rename') {

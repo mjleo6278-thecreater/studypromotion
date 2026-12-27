@@ -32,8 +32,8 @@
   const WD_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
   let sel = null; // 보고 있는 날 'YYYY-MM-DD' (null = 오늘을 따라감)
-  let mode = 'day';
-  try { if (localStorage.getItem(MODE_KEY) === 'week') mode = 'week'; } catch (e) { /* 무시 */ }
+  let mode = 'day'; // 'day' 하루 | 'week' 주간 | 'month' 달력
+  try { const m = localStorage.getItem(MODE_KEY); if (m === 'week' || m === 'month') mode = m; } catch (e) { /* 무시 */ }
   let goalEdit = null; // 목표를 고치는 중인 날
   let carryOpen = false; // 어제 못 한 일 목록을 펼쳤나
   const viewKey = () => sel || today();
@@ -272,11 +272,64 @@
       `<div class="pl-wds">${rows}</div>`);
   }
 
+  /* ---------- 달력 (v5.4): 칸마다 할 일·일정·시험 이름, 고른 날의 할 일은 아래에 ---------- */
+  const evName = (o) => (window.Events ? window.Events.nameOf(o.ev) : o.ev.title || '공부');
+  const evAt = (o) => S.fmtHM(S.parseHM(o.ev.start));
+  function monthChip(it) {
+    const x = it.x;
+    if (it.kind === 'exam') return `<span class="pl-chip ex">${esc(x.day ? x.day.n + '일차' : x.exam.name.replace(/^\d학기\s+(?=\S)/, ''))}</span>`;
+    if (it.kind === 'event') return `<span class="pl-chip ev">${esc(evAt(x).replace(/^0/, '').replace(/:00$/, '시'))} ${esc(evName(x))}</span>`;
+    return `<span class="pl-chip${x.done ? ' done' : ''}" style="--c:${esc(colorOf(x))}">${esc(P.chipTitle(store.get(), x, it.xs))}</span>`;
+  }
+  function renderMonth() {
+    const st = store.get(), tk = today(), key = viewKey();
+    const M = P.monthDays(key);
+    const ex = P.nextExam(st.exams, tk, st.topics, true);
+    let n = 0, done = 0;
+    const cells = M.keys.map((k, i) => {
+      const s = P.daySummary(st.tasks, k);
+      n += s.total; done += s.done;
+      const wd = (M.blanks + i) % 7;
+      const c = P.monthCell(st, k, 3, { noSlot: !slotOn() });
+      const exams = P.examsOn(st.exams, k, st.topics), evs = S.forDay(st.events || [], k);
+      const label = `${M.m}월 ${i + 1}일 ${P.WD[wd]}요일${k === tk ? ', 오늘' : ''}${exams.length ? `, ${exams.map((x) => P.examDayName(x)).join(', ')} 시험` : ''}${s.total ? `, 할 일 ${s.total}개${s.done ? ` 중 ${s.done}개 끝냄` : ''}` : ''}${evs.length ? `, 일정 ${evs.length}개` : ''}`;
+      const cls = ['pl-mc', k === key ? 'on' : '', k === tk ? 'today' : '', wd === 0 ? 'sun' : '', k < tk ? 'past' : ''].filter(Boolean).join(' ');
+      return `<button type="button" class="${cls}" data-pl-mc="${k}" aria-pressed="${k === key}" aria-label="${esc(label)}"><b>${i + 1}</b>${c.items.map(monthChip).join('')}${c.more ? `<span class="pl-chip-n">+${c.more}</span>` : ''}</button>`;
+    }).join('');
+    const tail = (7 - ((M.blanks + M.keys.length) % 7)) % 7;
+    const away = key.slice(0, 7) !== tk.slice(0, 7);
+    setHTML($('#pl-month-cal'), `<div class="pl-week-top"><button type="button" class="pl-nav" data-pl-mnav="-1" aria-label="이전 달">‹</button><b aria-live="polite">${M.y}년 ${M.m}월</b>` +
+      `<button type="button" class="pl-nav" data-pl-mnav="1" aria-label="다음 달">›</button>${away ? '<button type="button" class="btn sm pl-today" data-pl-today>오늘</button>' : ''}</div>` +
+      `<p class="pl-wk-sum"><b>할 일 ${done} / ${n}</b>${ex ? `<span>${esc(ex.exam.name)}${ex.day ? ` ${ex.day.n}일차` : ''} ${P.ddayText(ex.days)}</span>` : ''}</p>` +
+      `<div class="pl-mcal">${P.WD.map((w, i) => `<span class="pl-mwd${i === 0 ? ' sun' : ''}">${w}</span>`).join('')}${'<span class="pl-mc-x"></span>'.repeat(M.blanks)}${cells}${'<span class="pl-mc-x"></span>'.repeat(tail)}</div>`);
+    // 고른 날
+    const sum = P.daySummary(st.tasks, key);
+    const exams = P.examsOn(st.exams, key, st.topics);
+    const evs = S.forDay(st.events || [], key);
+    setHTML($('#pl-month-day'), `<div class="pl-md-head"><h2>${P.dayTitle(key)}<small>${P.relDay(key, tk)}</small></h2><button type="button" class="btn sm" data-pl-open="${key}">하루 보기</button></div>` +
+      exams.map((x) => `<p class="pl-wd-exam">시험 · ${esc(P.examDayName(x))}${x.day ? ` · ${esc(x.day.cards.map((c) => c.title).join('·'))}` : ''}</p>`).join('') +
+      (evs.length ? `<div class="pl-wev">${evs.map((o) => `<span>${ic('clock')}${evAt(o)} ${esc(evName(o))}</span>`).join('')}</div>` : '') +
+      (key === tk ? carryHTML() : '') +
+      `<ul class="pl-list">${sum.list.length ? sortOf(sum.list).list.map((t) => rowHTML(t)).join('') : `<li class="empty">${key < tk ? '이날 적어 둔 할 일이 없어요.' : '이날 할 일을 적어 두세요.'}</li>`}</ul>` +
+      `<button type="button" class="pl-add" data-pl-add="${key}"><span aria-hidden="true">＋</span>할 일 추가</button>`);
+  }
+  // 달력에서 날을 누르면 아래 목록이 보이게 조금 내린다 (누른 칸은 화면에 남긴다)
+  function showMonthDay() {
+    const cell = $('#pl-month .pl-mc.on'), day = $('#pl-month-day'), bar = document.querySelector('nav.tabs');
+    if (!cell || !day) return;
+    const bottom = bar && getComputedStyle(bar).position === 'fixed' && bar.getBoundingClientRect().top > innerHeight / 2 ? bar.getBoundingClientRect().top : innerHeight;
+    const r = day.getBoundingClientRect();
+    const need = Math.min(r.bottom, r.top + 200) - bottom + 8;
+    const room = cell.getBoundingClientRect().top - 72; // 위쪽 앱 바 아래까지
+    const dy = Math.min(need, room);
+    if (dy > 4) window.scrollBy({ top: dy, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }
+
   /* ---------- 날짜 안 정한 할 일 ---------- */
   function renderUndated() {
     const list = P.undated(store.get().tasks);
     $('#pl-undated-n').textContent = list.length ? list.length + '개' : '';
-    setHTML($('#pl-undated'), list.length ? list.map((t) => rowHTML(t, { place: mode === 'day' })).join('')
+    setHTML($('#pl-undated'), list.length ? list.map((t) => rowHTML(t, { place: mode !== 'week' })).join('')
       : '<li class="empty">날짜를 정하지 않은 할 일이 없어요. 언제 할지 모르는 일은 여기에 적어 두세요.</li>');
   }
 
@@ -284,13 +337,14 @@
     $$('[data-pl-mode]').forEach((b) => { const on = b.dataset.plMode === mode; b.classList.toggle('active', on); b.setAttribute('aria-pressed', String(on)); });
     $('#pl-day').hidden = mode !== 'day';
     $('#pl-week').hidden = mode !== 'week';
+    $('#pl-month').hidden = mode !== 'month';
   }
 
   function render() {
     if (App.view === 'home') { renderHome(); maybeAsk(); return; }
     if (App.view !== 'plan') return;
     paintMode();
-    if (mode === 'week') renderWeek(); else renderDay();
+    if (mode === 'week') renderWeek(); else if (mode === 'month') renderMonth(); else renderDay();
     renderUndated();
     $('#pl-subj-n').textContent = store.get().subjects.length + '과목';
     renderTeachers();
@@ -732,7 +786,7 @@
     closeDlg();
     if (rep) toast(`${P.repText({ days: rep.days })} 할 일 ${list.length}개를 넣었어요 (${P.shortDay(list[list.length - 1].due)}까지)`);
     else if (!due) toast('날짜 안 정한 할 일에 넣었어요');
-    else if (App.view === 'plan' && mode === 'day' && due === viewKey()) toast('할 일을 넣었어요');
+    else if (App.view === 'plan' && mode !== 'week' && due === viewKey()) toast('할 일을 넣었어요');
     else toast(`${withJosa(due, '에/에')} 넣었어요`, App.view === 'plan' || featOn('plan') ? { action: '보기', onAction: () => open(due) } : undefined);
   }
 
@@ -841,7 +895,7 @@
     store.update((s) => {
       ids.forEach((id, i) => { const t = P.topicTask(s, id, key, { uid, now: now() + i }); if (t) { s.tasks.push(t); made.push(t); } });
     });
-    if (made.length) toast(`범위 ${made.length}개를 ${withJosa(key, '에/에')} 넣었어요 · 끝내면 범위에도 체크돼요`, App.view === 'plan' && mode === 'day' && key === viewKey() ? undefined : { action: '보기', onAction: () => open(key) });
+    if (made.length) toast(`범위 ${made.length}개를 ${withJosa(key, '에/에')} 넣었어요 · 끝내면 범위에도 체크돼요`, App.view === 'plan' && mode !== 'week' && key === viewKey() ? undefined : { action: '보기', onAction: () => open(key) });
     return made.length;
   }
 
@@ -1113,7 +1167,7 @@
     if (App.view === 'plan') { render(); window.scrollTo(0, 0); } else App.go('plan');
   }
   function setMode(m) {
-    mode = m === 'week' ? 'week' : 'day';
+    mode = m === 'week' || m === 'month' ? m : 'day';
     try { localStorage.setItem(MODE_KEY, mode); } catch (e) { /* 무시 */ }
     render();
   }
@@ -1135,12 +1189,14 @@
     if (e.target.closest('[data-pl-subjects]')) { e.preventDefault(); showSubjects(); return; }
     const zone = e.target.closest('#view-plan, #h-tasks-panel');
     if (!zone || e.target.closest('[data-tt-open]')) return; // 일정 시각·타임테이블 단추는 timetable.js가 연다
-    const b = e.target.closest('[data-pl-mode], [data-pl-nav], [data-pl-today], [data-pl-cal], [data-pl-day], [data-pl-open], [data-pl-goal], [data-pl-add], [data-pl-scope], [data-pl-carry], [data-pl-carry-open], [data-pl-evadd], [data-pl-play], [data-pl-mark], [data-pl-slot], [data-pl-rv], [data-pl-rv-setup], [data-pl-more], [data-pl-place]');
+    const b = e.target.closest('[data-pl-mode], [data-pl-nav], [data-pl-mnav], [data-pl-mc], [data-pl-today], [data-pl-cal], [data-pl-day], [data-pl-open], [data-pl-goal], [data-pl-add], [data-pl-scope], [data-pl-carry], [data-pl-carry-open], [data-pl-evadd], [data-pl-play], [data-pl-mark], [data-pl-slot], [data-pl-rv], [data-pl-rv-setup], [data-pl-more], [data-pl-place]');
     if (!b) return;
     const d = b.dataset;
     const id = b.closest('[data-pl-id]') ? b.closest('[data-pl-id]').dataset.plId : null;
     if ('plMode' in d) setMode(d.plMode);
     else if ('plNav' in d) pickDay(S.shiftKey(viewKey(), +d.plNav));
+    else if ('plMnav' in d) pickDay(P.shiftMonth(viewKey(), +d.plMnav, today()));
+    else if ('plMc' in d) { pickDay(d.plMc); const c = $(`#pl-month [data-pl-mc="${d.plMc}"]`); if (c) c.focus({ preventScroll: true }); showMonthDay(); }
     else if ('plToday' in d) pickDay(today());
     else if ('plCal' in d) { const k = await openMonth({ sel: viewKey(), ok: mode === 'week' ? '이 주 보기' : '이날 열기' }); if (k) pickDay(k); }
     else if ('plDay' in d) pickDay(d.plDay);
