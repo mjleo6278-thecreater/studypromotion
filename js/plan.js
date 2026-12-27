@@ -3,6 +3,7 @@
  * 할 일 하나 = 플래너 한 줄. 할 일의 due가 그 일을 '하는 날'이다 (예전 이름은 마감일).
  *   { id, title, subjectId, due: 'YYYY-MM-DD'|null(날짜 안 정함), estimateMin, done, doneAt, createdAt,
  *     topicId?  범위에서 넣은 할 일이면 그 범위 항목. 끝내면 범위에도 체크되고, 범위에서 체크해도 이 할 일이 끝난다
+ *     skip?     범위가 인강의 강일 때 이 할 일에서 빼는 단계 이름들 (예: ['복습']은 다른 날 할 일로 따로 있다). auto? 날짜 자동 배정이 만든 할 일 (js/lecplan.js, 5.4)
  *     rep?      { id, days: [0~6] } 반복으로 만든 할 일 묶음 (0=일, 매일이면 7개 모두). 날마다 한 줄씩 따로 저장한다
  *     pos?      그날 목록에서의 차례 (없으면 createdAt)
  *     part?     true = 세모(△, 덜 끝냄). 끝내면(done) 지운다. 진행 칸은 빈칸 → ○(done) → △(part) → 빈칸 (v3.10)
@@ -278,7 +279,7 @@
   // 같은 일인가: 둘 다 범위와 이었으면 같은 범위 항목일 때만. 아니면 같은 반복 묶음이거나 이름·과목이 같을 때 (4.4.1)
   function sameTask(a, b) {
     if (!a || !b) return false;
-    if (a.topicId && b.topicId) return a.topicId === b.topicId;
+    if (a.topicId && b.topicId) return linkKey(a) === linkKey(b);
     if (a.rep && b.rep && a.rep.id && a.rep.id === b.rep.id) return true;
     return cleanTitle(a.title) === cleanTitle(b.title) && (a.subjectId || null) === (b.subjectId || null);
   }
@@ -383,15 +384,30 @@
 
   /* ---------- 범위와 잇기 ---------- */
   // 범위 항목이 다 끝났나 (하위 항목이 있으면 모두). 그런 항목이 없으면 null
-  function topicComplete(topics, id) {
+  function topicComplete(topics, id, index) {
     if (!(topics || []).some((n) => n.id === id && n.kind !== 'note')) return null;
-    const p = Scope.progress(topics, id);
+    const p = Scope.progress(topics, id, index);
     return p.total > 0 && p.state === 'all';
+  }
+  // 할 일이 맡은 범위: 보통 topicId 항목 전체, skip이 있으면 그 단계 칸만 뺀 나머지 (5.4)
+  const hasSkip = (t) => Array.isArray(t.skip) && t.skip.length > 0;
+  function linkKey(t) { return hasSkip(t) ? t.topicId + '|' + t.skip.join('|') : t.topicId; }
+  const linkCells = (topics, t, index) => ((index || Scope.indexByParent(topics || [])).get(t.topicId) || []).filter((n) => n.kind !== 'note' && !t.skip.includes(n.title));
+  function linkComplete(topics, t, index) {
+    if (!hasSkip(t)) return topicComplete(topics, t.topicId, index);
+    const cells = linkCells(topics, t, index);
+    return cells.length ? cells.every((n) => Scope.leafPct(n) >= 100) : topicComplete(topics, t.topicId, index);
+  }
+  function setLinked(topics, t, done, now) {
+    const cells = hasSkip(t) ? linkCells(topics, t) : [];
+    if (cells.length) cells.forEach((n) => Scope.setDone(topics, n.id, done, now));
+    else Scope.setDone(topics, t.topicId, done, now);
   }
   // 할 일이 가리키는 범위마다 다 끝났는지 (바꾸기 전에 찍어 두고 syncLinked에 넘긴다)
   function linkState(state) {
     const out = new Map();
-    (state.tasks || []).forEach((t) => { if (t && t.topicId && !out.has(t.topicId)) out.set(t.topicId, topicComplete(state.topics, t.topicId)); });
+    const index = Scope.indexByParent(state.topics || []);
+    (state.tasks || []).forEach((t) => { if (t && t.topicId && !out.has(linkKey(t))) out.set(linkKey(t), linkComplete(state.topics, t, index)); });
     return out;
   }
   // 범위 체크가 바뀐 뒤: 다 끝난 범위와 이은 할 일은 끝냄으로, 다시 풀린 범위의 할 일은 끝냄을 푼다.
@@ -402,8 +418,8 @@
     if (!before || !before.size) return out;
     const after = linkState(state);
     (state.tasks || []).forEach((t) => {
-      if (!t || !t.topicId || t.id === skip || !before.has(t.topicId)) return;
-      const a = after.get(t.topicId), b = before.get(t.topicId);
+      if (!t || !t.topicId || t.id === skip || !before.has(linkKey(t))) return;
+      const a = after.get(linkKey(t)), b = before.get(linkKey(t));
       if (a === null || b === null || a === b) return; // 지운 범위는 건드리지 않는다
       if (a && !t.done) { t.done = true; t.doneAt = now; delete t.part; out.done.push(t.id); }
       else if (!a && t.done) { t.done = false; t.doneAt = null; out.removed += Stats.uncreditDone(state, 'task:' + t.id, now); out.undone.push(t.id); }
@@ -425,7 +441,7 @@
     if (!!t.done === done) return out;
     out.changed = true;
     const topics = state.topics || [];
-    const link = t.topicId && topicComplete(topics, t.topicId) !== null ? t.topicId : null;
+    const link = t.topicId && linkComplete(topics, t) !== null ? t.topicId : null;
     const before = link ? linkState(state) : null;
     const beforeDone = link ? Stats.doneTopicIds(state) : null;
     t.done = done;
@@ -436,15 +452,15 @@
       const timed = (state.sessions || []).some((s) => s.taskId === t.id);
       const rec = Stats.creditTask(state, t, now, uid());
       if (rec) { out.added += rec.minutes; out.ids.push(rec.id); }
-      if (link && !topicComplete(topics, link)) {
-        Scope.setDone(topics, link, true, now);
+      if (link && !linkComplete(topics, t)) {
+        setLinked(topics, t, true, now);
         out.topic = link;
         if (!rec && !timed) { const got = Stats.syncTopicCredits(state, beforeDone, now, uid); out.added += got.added; out.ids.push(...got.ids); }
       }
     } else {
       out.removed += Stats.uncreditDone(state, 'task:' + t.id, now);
-      if (link && topicComplete(topics, link)) {
-        Scope.setDone(topics, link, false, now);
+      if (link && linkComplete(topics, t)) {
+        setLinked(topics, t, false, now);
         out.topic = link;
         out.removed += Stats.syncTopicCredits(state, beforeDone, now, uid).removed;
       }
@@ -621,7 +637,8 @@
     return today && today.slice(0, 7) === ym ? today : ym + '-01';
   }
   // 달력 한 칸에 적을 것: 시험 → 할 일 → 일정 → 반복 할 일 (날마다 하는 일이 칸을 다 차지하지 않게).
-  // 그날 할 일과 이은 일정은 할 일로 한 번만. max줄이 넘으면 마지막 줄은 '+n'. 반환 { items: [{ kind: 'exam'|'task'|'event', x }], more, total }
+  // 그날 할 일과 이은 일정은 할 일로 한 번만. max줄이 넘으면 마지막 줄은 '+n'. 반환 { items: [{ kind: 'exam'|'task'|'event', x, xs? }], more, total }
+  // 같은 인강 강좌의 같은 단계는 한 줄로 묶는다: xs = 묶은 할 일들 (끝낸 것과 안 끝낸 것은 따로)
   function monthCell(state, key, max, opts) {
     const list = dayList(state, key, opts).list;
     const ids = new Set(list.map((t) => t.id));
@@ -631,26 +648,43 @@
       ...S.forDay(state.events || [], key).filter((o) => !ids.has(o.ev.taskId)).map((x) => ({ kind: 'event', x })),
       ...list.filter((t) => t.rep).map((x) => ({ kind: 'task', x })),
     ];
-    const n = all.length > max ? max - 1 : all.length;
-    return { items: all.slice(0, n), more: all.length - n, total: all.length };
+    const byId = list.some((t) => t.topicId) ? new Map((state.topics || []).map((n) => [n.id, n])) : null;
+    const rows = [], groups = new Map();
+    all.forEach((it) => {
+      const l = it.kind === 'task' && byId ? lecOf(byId, it.x) : null;
+      const k = l && l.course ? `${l.course.id}|${l.step}|${it.x.done ? 1 : 0}` : '';
+      if (k && groups.has(k)) { groups.get(k).xs.push(it.x); return; }
+      const row = k ? Object.assign({ xs: [it.x] }, it) : it;
+      if (k) groups.set(k, row);
+      rows.push(row);
+    });
+    const shown = rows.slice(0, rows.length > max ? max - 1 : rows.length);
+    return { items: shown, more: all.length - shown.reduce((a, it) => a + (it.xs ? it.xs.length : 1), 0), total: all.length };
   }
 
   // 달력 칸에 적을 이름: 인강 강(5.2)과 이은 할 일은 '수1 개념 · 5강'이 좁은 칸에서 잘려도 몇 강인지 보이게 '5강 수1 개념'으로
-  function chipTitle(state, t) {
+  // xs: 같은 강좌로 묶은 할 일들이면 '5·6강 수1 개념' (monthCell)
+  function chipTitle(state, t, xs) {
     if (!t.topicId) return t.title;
-    const find = (id) => (state.topics || []).find((n) => n.id === id);
-    let n = find(t.topicId), step = '';
-    if (n && !n.lec && n.parentId) { step = n.title; n = find(n.parentId); } // 단계 칸(강 듣기 등)
-    if (!n || !n.lec || !t.title.includes(n.lec + '강')) return t.title;
-    const course = find(n.parentId);
-    return [n.lec + '강', step, course && course.title].filter(Boolean).join(' ');
+    const byId = new Map((state.topics || []).map((n) => [n.id, n]));
+    const l = lecOf(byId, t);
+    if (!l) return t.title;
+    const nos = (xs && xs.length > 1 ? xs : [t]).map((x) => (lecOf(byId, x) || l).no).sort((a, b) => a - b);
+    return [nos.join('·') + '강', l.step, l.course && l.course.title].filter(Boolean).join(' ');
+  }
+  // 할 일이 가리키는 인강의 강 { no, step(단계 칸이면 그 이름), course }. 강이 아니거나 이름을 다르게 고쳤으면 null
+  function lecOf(byId, t) {
+    let n = t.topicId ? byId.get(t.topicId) : null, step = '';
+    if (n && !n.lec && n.parentId) { step = n.title; n = byId.get(n.parentId); } // 단계 칸(강 듣기 등)
+    if (!n || !n.lec || !t.title.includes(n.lec + '강')) return null;
+    return { no: n.lec, step, course: byId.get(n.parentId) || null };
   }
 
   const api = {
     WD, REP_MAX, dayTitle, shortDay, relDay, nextExam, examsOn, examDayName, ddayText, weekKeys,
     dayTasks, undated, overdue, missedYesterday, daySummary, studyMinutes, taskMinutes, taskColor,
     repeatDates, repText, defaultUntil, makeTasks, seriesFrom, editTask, moveTask, carryOver, restoreMoves, carryChoices, fromText, sameTask, twinOn,
-    topicComplete, linkState, syncLinked, setDone, topicTask, scopeChoices, noteOf, setNote,
+    topicComplete, linkComplete, linkState, syncLinked, setDone, topicTask, scopeChoices, noteOf, setNote,
     DEFAULT_SLOTS, slotList, ensureSlots, slotOf, setSlot, addSlot, renameSlot, removeSlot, moveSlot, sortDay, dayList,
     markOf, nextMark, setMark, teacherList, teachersOn, reviewedOn, toggleReview, addTeacher, editTeacher, removeTeacher, moveTeacher,
     monthDays, shiftMonth, monthCell, chipTitle,

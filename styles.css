@@ -4662,3 +4662,29 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 @media (max-width: 359px) { .pl-mode .seg-btn { padding: 6px 9px; font-size: 13px; } }
 @media (min-width: 720px) { .pl-mc { padding: 5px 3px 7px; } .pl-chip { height: 20px; padding-left: 5px; font-size: 12.5px; line-height: 20px; letter-spacing: -.02em; text-overflow: ellipsis; } .pl-chip.ev { line-height: 18px; } .pl-chip-n { font-size: 12px; } }
 @media (hover: hover) { :where(:root:not(.touch)) .pl-mc:not(.on):hover > b { background: var(--bg); } }
+
+/* ---------- 5.4 인강 날짜 자동으로 나누기 (js/course.js openDates) ---------- */
+.crs-plan { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 8px 0 6px; padding: 8px 8px 8px 12px; border-radius: 10px; background: var(--accent-soft); font-size: 12.5px; line-height: 1.45; }
+.crs-plan > span { flex: 1 1 130px; min-width: 0; }
+.crs-plan.late { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.crs-plan.late b { color: var(--danger); }
+.crs-date { display: block; font-size: 10.5px; font-weight: 500; line-height: 1.2; color: var(--muted); white-space: nowrap; }
+.crs-grid td .crs-date { margin-top: 1px; }
+.crs-date.late { color: var(--danger); }
+.crs-grid.dated thead th:first-child, .crs-grid.dated tbody th { width: 52px; }
+.cd-sheet .cd-sub { margin: 0 0 10px; }
+.cd-sheet .field { margin-bottom: 10px; }
+.cd-sheet .field[hidden] { display: none; }
+.cd-sheet .cd-wds { flex-wrap: nowrap; gap: 5px; }
+.cd-sheet .cd-wds .chip { flex: 1; padding: 7px 0; text-align: center; justify-content: center; }
+.cd-week-t { font-size: 13px; color: var(--muted); }
+.cd-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin-top: 5px; }
+.cd-day { min-width: 0; padding: 6px 0; border: 1px solid var(--line); border-radius: 9px; text-align: center; line-height: 1.35; }
+.cd-day small { font-size: 10.5px; color: var(--muted); }
+.cd-day b { display: block; min-height: 1.35em; margin-top: 2px; font-size: 12px; letter-spacing: -.03em; white-space: nowrap; }
+.cd-day em { display: block; min-height: 1.35em; font-style: normal; font-size: 10px; letter-spacing: -.04em; color: var(--accent-text, var(--accent)); white-space: nowrap; }
+.cd-day.off { opacity: .55; }
+.cd-day.off b { font-weight: 500; }
+.cd-clear { margin-right: auto; }
+.crs-grid.dated td { vertical-align: top; padding-top: 4px; }
+.cd-sheet .ask-actions { margin-top: 16px; }

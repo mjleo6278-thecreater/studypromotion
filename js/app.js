@@ -12,7 +12,7 @@
     // 시작 화면과 방금 띄운 '기록했어요' 알림이 지나간 뒤에
     noteDayCut._t = setTimeout(() => { const m = dayCut; dayCut = 0; if (m > 0) toast(`하루 공부 기록은 24시간까지예요. 넘은 ${Stats.formatMinutes(m)}을 뺐어요`); }, 2600);
   }
-  const store = StoreLib.createStore(storage, { fix: (st) => { const r = Stats.fitDays(st); if (r.cut > 0) noteDayCut(r.cut); return r.cut > 0; } });
+  const store = StoreLib.createStore(storage, { fix: (st) => { const r = Stats.fitDays(st); if (r.cut > 0) noteDayCut(r.cut); const cut = window.LecPlan ? LecPlan.prune(st) : false; return r.cut > 0 || cut; } });
   // 하루 시작 시각(설정)을 날짜 계산에 알려 준다. 기록이 바뀔 때마다(가져오기·계정 동기화 포함) 다른 화면이 그려지기 전에 맞춘다
   const applyDayStart = () => Stats.setDayStart(store.get().settings.dayStartHour);
   applyDayStart();

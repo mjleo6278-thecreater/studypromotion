@@ -23,6 +23,7 @@ const ASSETS = [
   './js/features.js',
   './js/scope.js',
   './js/plan.js',
+  './js/lecplan.js',
   './js/share.js',
   './js/ui.js',
   './js/folders.js',

@@ -279,7 +279,7 @@
     const x = it.x;
     if (it.kind === 'exam') return `<span class="pl-chip ex">${esc(x.day ? x.day.n + '일차' : x.exam.name.replace(/^\d학기\s+(?=\S)/, ''))}</span>`;
     if (it.kind === 'event') return `<span class="pl-chip ev">${esc(evAt(x).replace(/^0/, '').replace(/:00$/, '시'))} ${esc(evName(x))}</span>`;
-    return `<span class="pl-chip${x.done ? ' done' : ''}" style="--c:${esc(colorOf(x))}">${esc(P.chipTitle(store.get(), x))}</span>`;
+    return `<span class="pl-chip${x.done ? ' done' : ''}" style="--c:${esc(colorOf(x))}">${esc(P.chipTitle(store.get(), x, it.xs))}</span>`;
   }
   function renderMonth() {
     const st = store.get(), tk = today(), key = viewKey();
