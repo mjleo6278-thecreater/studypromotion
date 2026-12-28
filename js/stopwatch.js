@@ -392,7 +392,7 @@
       const list = subjects();
       let sid = '';
       // 지금(또는 10분 안에) 공부 일정이 있으면 맨 위에 보여 주고, 고르면 바로 그 일정으로 시작
-      const plan = window.Schedule ? Schedule.current(store.get().events, now(), 10) : null;
+      const plan = window.Schedule ? Schedule.current(window.Routine ? window.Routine.withEvents([Schedule.shiftKey(App.todayKey(), -1), App.todayKey()]) : store.get().events, now(), 10) : null;
       if (list.length || plan) {
         const opts = list.map((s) => ({ value: s.id, label: s.name, color: s.color })).concat([{ value: '', label: '과목 없이', color: '' }]);
         if (plan) {

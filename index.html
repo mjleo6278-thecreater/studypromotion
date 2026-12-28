@@ -239,6 +239,14 @@
       <div id="ck-body"></div>
     </section>
 
+    <!-- 방학 하루 일과표 (5.5, js/routine.js) -->
+    <section id="view-routine" class="view" data-feature="routine">
+      <a class="lay-back" href="#home" data-go="home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6"/></svg>홈</a>
+      <div class="timer-head"><h1>하루 일과표</h1>
+        <div class="seg" id="rt-view" role="group" aria-label="보기" hidden><button class="seg-btn active" type="button" data-rt-view="dial" aria-pressed="true">동그라미</button><button class="seg-btn" type="button" data-rt-view="col" aria-pressed="false">세로</button></div></div>
+      <div id="rt-body"></div>
+    </section>
+
     <section id="view-board" class="view">
       <div class="board-bar" id="board-bar">
         <div class="bb-group">
@@ -821,6 +829,18 @@
           </ul>
         </details>
         <details>
+          <summary><svg class="sum-ico" aria-hidden="true"><use href="#i-clock"/></svg>방학 하루 일과표</summary>
+          <ul>
+            <li><b>만들기</b>: 홈 <b>겨울방학</b> 칸의 <b>일과표 만들기</b>를 누르고 일어나는 시각, 자는 시각, 밥, 하루 공부 시간, 과목을 고르면 앱이 하루를 채워요. 직접 짜고 싶으면 <b>빈 표에서 시작하기</b>를 눌러요.</li>
+            <li><b>칸 고치기</b>: 그림이나 목록의 칸을 누르면 시각, 과목, 이름을 바꾸거나 지워요. 빈 시간이나 <b>＋ 칸 넣기</b>를 누르면 새 칸이 들어가요. 다른 칸과 겹치면 다른 칸이 겹치는 만큼 줄어요. 잘못 바꿨으면 알림의 <b>되돌리기</b>를 눌러요.</li>
+            <li><b>같은 일과를 쓰는 요일 묶기</b>: 일과표 위의 요일 단추에서 꺼진 요일을 누르면 그 요일도 이 일과표를 써요. 켜진 요일을 누르면 따로 만들거나 다른 일과표와 같게 할 수 있어요. <b>요일 나누기</b>에서는 매일 같게, 평일 / 주말, 월·수·금 / 화·목 / 주말, 요일마다 다르게로 한꺼번에 나눠요.</li>
+            <li><b>등교일</b>: 방학 중 등교일을 넣어 두었으면 <b>등교일</b> 일과표를 따로 만들 수 있어요. 만들지 않으면 그 요일 일과표를 그대로 써요.</li>
+            <li><b>보기</b>: 오른쪽 위에서 <b>동그라미</b>(24시간이 한 바퀴)와 <b>세로</b> 시간표를 바꿔요. 오늘 쓰는 일과표에는 지금 시각과 실제로 공부한 시간(동그라미는 바깥 줄, 세로는 오른쪽 줄)이 같이 나와요.</li>
+            <li><b>지킴</b>: 공부 칸은 그 시각에 같은 과목을 계획의 80% 넘게 공부하면 지킨 것으로 세요. 지금 칸의 <b>시작</b>을 누르면 그 과목으로 스톱워치가 켜지고, 재지 못하고 지나간 칸은 <b>계획대로 했어요</b>로 기록해요.</li>
+            <li>일과표는 넣어 둔 방학 날짜 동안에만 홈과 타임테이블에 나와요. 그 시각에 따로 넣은 일정이 있으면 타임테이블에는 그 일정이 먼저예요. 앱이 꺼져 있을 때 다음 일과를 알려 주는 알림은 아직 없어요.</li>
+          </ul>
+        </details>
+        <details>
           <summary><svg class="sum-ico" aria-hidden="true"><use href="#i-clock"/></svg>겨울 활동 — 한 수 대국·겨울학교·체스 시계</summary>
           <p>홈의 <b>겨울 활동</b> 칸에서 열어요. 셋 다 타이머·스톱워치·폰 잠금으로 잰 시간으로 움직이고, 직접 적은 기록은 세지 않아요. 쓰지 않는 것은 기능과 탭 편집에서 하나씩 꺼요.</p>
           <ul>
@@ -998,6 +1018,13 @@
         <div class="ver-groups" id="ver-tabs"></div>
         <!-- 새 버전을 내면 맨 위에 <section class="ver">를 하나 더 넣는다 (data-ver 버전, data-date 나온 날). 앞자리가 새로 바뀌면 큰 버전 탭도 저절로 하나 생긴다 -->
         <div id="about-news">
+          <section class="ver" data-ver="5.5" data-date="2026년 12월 28일">
+            <ul class="news">
+              <li><b>방학 하루 일과표</b>: 홈 겨울방학 칸의 <b>일과표 만들기</b>를 누르고 일어나는 시각과 공부 시간, 과목을 고르면 앱이 하루를 채워 줘요. 칸을 눌러 시각과 할 일을 바꾸고, 동그란 계획표와 세로 시간표를 바꿔 가며 볼 수 있어요</li>
+              <li><b>같은 일과를 쓰는 요일 묶기</b>: 요일 단추만 누르면 그 요일이 같은 일과표를 쓰거나 따로 떨어져요. 평일·주말, 월·수·금과 화·목처럼 한꺼번에 나눌 수도 있고, 방학 중 등교일 일과표는 따로 둬요</li>
+              <li><b>계획과 실제 비교</b>: 방학 동안에는 지금 할 일과 다음 할 일이 홈에 나오고, 일과표의 공부 칸이 타임테이블에도 보여요. 실제로 공부한 시간이 바깥 줄에 칠해져서 얼마나 지켰는지 알 수 있어요</li>
+            </ul>
+          </section>
           <section class="ver" data-ver="5.4" data-date="2026년 12월 28일">
             <ul class="news">
               <li><b>플래너 달력 보기</b>: 플래너의 하루·주간 옆에 <b>달력</b>이 생겼어요. 한 달 동안 할 일과 일정, 시험이 이름까지 보여요. 날짜를 누르면 그날 할 일이 아래에 나와서 바로 체크하고 새로 넣을 수 있어요</li>
@@ -1720,6 +1747,7 @@
   <script src="js/chess.js"></script>
   <script src="js/playcore.js"></script>
   <script src="js/schedule.js"></script>
+  <script src="js/routinecore.js"></script>
   <script src="js/store.js"></script>
   <script src="js/features.js"></script>
   <script src="js/scope.js"></script>
@@ -1743,6 +1771,7 @@
   <script src="js/recap.js"></script>
   <script src="js/recapyear.js"></script>
   <script src="js/lock.js"></script>
+  <script src="js/routine.js"></script>
   <script src="js/stopwatch.js"></script>
   <script src="js/timetable.js"></script>
   <script src="js/events.js"></script>

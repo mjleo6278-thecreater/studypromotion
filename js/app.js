@@ -120,7 +120,7 @@
   }
 
   /* ---------- 라우팅 ---------- */
-  const VIEWS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group', 'timetable', 'account', 'about', 'layout', 'season', 'match', 'school', 'clock'];
+  const VIEWS = ['home', 'board', 'plan', 'timer', 'review', 'stats', 'group', 'timetable', 'account', 'about', 'layout', 'season', 'match', 'school', 'clock', 'routine'];
   let currentView = 'home';
 
   function go(view) {
@@ -139,7 +139,7 @@
     if (view !== 'review' && window.Voice) window.Voice.stop(true); // 다른 탭으로 가면 말로 복습은 조용히 끝낸다
     if (view !== 'review' && window.Folders) window.Folders.stopSelect(); // 덱 정리도 끝낸다
     currentView = view;
-    const navView = view === 'layout' ? 'account' : ['season', 'match', 'school', 'clock'].includes(view) ? 'home' : view; // 기능과 탭 편집은 계정·설정 안, 겨울 시즌은 홈 안의 화면
+    const navView = view === 'layout' ? 'account' : ['season', 'match', 'school', 'clock', 'routine'].includes(view) ? 'home' : view; // 기능과 탭 편집은 계정·설정 안, 겨울 시즌은 홈 안의 화면
     $$('.view').forEach((v) => v.classList.toggle('active', v.id === 'view-' + view));
     $$('.tab, .top-icon[data-view]').forEach((t) => {
       const on = t.dataset.view === navView;
@@ -320,6 +320,7 @@
       st.tasks.forEach((t) => { if (t.subjectId === id) t.subjectId = null; });
       // 일정은 과목 이름을 일정 이름으로 남긴다
       (st.events || []).forEach((ev) => { if (ev.subjectId === id) { if (!ev.title) ev.title = s.name; ev.subjectId = null; } });
+      if (window.RoutineCore) window.RoutineCore.dropSubject(st.settings, id, s.name); // 방학 일과표의 칸도 같게
     });
   });
 
@@ -2071,7 +2072,7 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '5.4';
+  const APP_VERSION = '5.5';
   const APP_DATE = '2026년 12월 28일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
@@ -2273,6 +2274,7 @@
     else if (currentView === 'match') { if (window.Match) window.Match.render(); }
     else if (currentView === 'school') { if (window.Play) window.Play.renderSchool(); }
     else if (currentView === 'clock') { if (window.Play) window.Play.renderClock(); }
+    else if (currentView === 'routine') { if (window.Routine) window.Routine.render(); }
     else if (currentView === 'account') renderAccount();
     else if (currentView === 'about') renderAbout();
     else if (currentView === 'board' && window.Board) window.Board.render();

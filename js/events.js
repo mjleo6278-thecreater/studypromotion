@@ -24,8 +24,10 @@
     return s ? (what ? `${s.name} · ${what}` : s.name) : (what || '공부');
   }
   const findEv = (id) => store.get().events.find((x) => x.id === id) || null;
+  // 방학 일과표의 공부 칸 (js/routine.js가 그날 일정 모양으로 만들어 준 것, 저장된 일정이 아님)
+  const isRoutine = (id) => !!window.Routine && String(id).startsWith('rt|');
   function occOf(id, date) {
-    const ev = findEv(id);
+    const ev = findEv(id) || (isRoutine(id) ? window.Routine.find(id, date) : null);
     return ev ? S.forDay([ev], date)[0] || null : null;
   }
 
@@ -103,6 +105,7 @@
   // opts: { id, date } 고치기 / { date, start(분), end(분), subjectId, taskId, title, kind } 새로 추가
   function open(opts) {
     opts = opts || {};
+    if (opts.id && isRoutine(opts.id)) { window.Routine.openEvent(opts.id); return; }
     returnFocus = document.activeElement;
     const ev = opts.id ? findEv(opts.id) : null;
     editing = ev ? { id: ev.id, date: S.isKey(opts.date) ? opts.date : ev.date } : null;
