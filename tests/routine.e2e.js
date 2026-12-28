@@ -130,6 +130,52 @@ const seed = (vac) => ({
   await settle(page);
   assert((await tabs(page)).includes('*등교일') && await page.$('.rt-days') === null && (await R(page)).school.blocks.length > 5, '복사해서 만들기');
 
+  /* ⑥-2 하루 채우기에서 5분·10분 단위 직접 입력 (5.5.1) */
+  const before = await page.evaluate(() => App.store.get().settings.routine);
+  await page.click('[data-rt=more]');
+  await settle(page);
+  await page.locator('.ui-back .ch-opt', { hasText: '채우기' }).first().click();
+  await page.waitForSelector('#rt-fill');
+  const val = (k) => page.$eval(`[data-rt-f=${k}]`, (x) => x.value + ' ' + x.selectedOptions[0].textContent);
+  const type = async (k, h, m, ok) => { await page.locator(`[data-rt-f=${k}] + .sel-btn`).click(); await settle(page); await page.click('.ui-back .ui-opt.type'); await page.waitForSelector('#rt-type'); await page.fill('#rt-type-hour', h); await page.fill('#rt-type-min', m); if (ok !== false) await page.click('#rt-type-ok'); await settle(page); };
+  const w0 = await val('wake');
+  await type('wake', '7', '10', false);
+  assert(/오전 7시 10분/.test(await page.textContent('#rt-type-info')) && await val('wake') === w0, '적는 동안 오전·오후로 보여 주고 아직 바뀌지 않음');
+  await page.click('#rt-type-cancel');
+  assert(await page.isVisible('#rt-fill') && await val('wake') === w0, '취소하면 작은 창만 닫히고 그대로');
+  await type('wake', '7', '10');
+  assert(await val('wake') === '430 7:10' && await val('meal0') === '430 7:10', '10분 단위 일어나는 시각, 아침도 같이: ' + await val('meal0'));
+  await type('sleep', '0', '25');
+  assert(await val('sleep') === '25 밤 0:25', '5분 단위 자는 시각: ' + await val('sleep'));
+  assert(await page.$eval('[data-rt-f=sleep]', (x) => { const i = x.selectedIndex; return x.options[i - 1].value + ',' + x.options[i + 1].value; }) === '0,30', '목록에서 제자리에 끼워짐');
+  await type('sleep', '7', '10', false);
+  await page.click('#rt-type-ok');
+  assert(await page.isVisible('#rt-type') && /다르게/.test(await page.textContent('#rt-type-info')), '일어나는 시각과 같으면 막음');
+  await page.fill('#rt-type-hour', '25');
+  await page.click('#rt-type-ok');
+  assert(await page.isVisible('#rt-type'), '없는 시각은 막음');
+  await page.keyboard.press('Escape');
+  assert(!(await page.$('#rt-type')) && await page.isVisible('#rt-fill'), 'Esc는 작은 창만 닫음');
+  await type('meal1', '12', '35');
+  await type('study', '7', '40');
+  await type('chunk', '', '50');
+  assert(await val('chunk') === '50 50분' && /7시간 40분/.test(await page.textContent('#rt-prev')), '공부 시간도 직접 입력: ' + await page.textContent('#rt-prev'));
+  await page.locator('[data-rt-f=meal2] + .sel-btn').click();
+  await settle(page);
+  await page.click('.ui-back .ui-opt >> text=안 넣기');
+  await settle(page);
+  assert(await val('meal2') === ' 안 넣기', '안 넣기는 그대로');
+  await page.click('#rt-fill [type=submit]');
+  await settle(page);
+  l = await rows(page);
+  assert(l.includes('7:10 ~ 8:10 아침') && l.includes('12:35 ~ 13:35 점심') && l.includes('0:25 ~ 7:10 잠') && !l.some((x) => /저녁/.test(x)), '적은 시각대로 채움: ' + l.join(' / '));
+  await page.click('[data-rt=more]');
+  await settle(page);
+  await page.locator('.ui-back .ch-opt', { hasText: '채우기' }).first().click();
+  assert(await val('wake') === '430 7:10' && await val('sleep') === '25 밤 0:25' && await val('chunk') === '50 50분', '다시 열어도 적은 값이 남음');
+  await page.click('#rt-fill-cancel');
+  await page.evaluate((r) => App.store.update((x) => { x.settings.routine = r; }), before); // 다음 시험을 위해 처음 일과표로
+
   /* ⑦ 보기 */
   await page.click('.rt-tablist .chip:nth-child(2)');
   await page.click('[data-rt-view=col]');

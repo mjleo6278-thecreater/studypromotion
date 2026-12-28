@@ -4803,3 +4803,10 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 @media (hover: hover) { :where(:root:not(.touch)) a.rt-home:hover { border-color: var(--accent); } :where(:root:not(.touch)) .rt-main:hover b { text-decoration: underline; text-underline-offset: 3px; } }
 @media (max-width: 359px) { .rt-days { gap: 4px; } .rt-t { width: 88px; font-size: 12px; } .rt-kept { float: none; display: block; margin: 0; } }
 @media (min-width: 760px) { .rt-grid { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 14px; align-items: start; } }
+
+/* 일과표 시각 직접 입력 (v5.5.1): 목록을 내려도 맨 위에 남는다 */
+.ui-opt.type { position: sticky; top: -4px; z-index: 1; flex: none; color: var(--accent); font-weight: 600; background: var(--surface); border-bottom: 1px solid var(--line); border-radius: 10px 10px 0 0; }
+.ui-back.pop .ui-opt.type { top: -2px; }
+.rt-type-in { max-width: 260px; margin: 4px auto 14px; }
+.rt-type-in input { font-size: 22px; font-weight: 600; padding: 12px 4px; }
+.rt-box #rt-type-info { text-align: center; }

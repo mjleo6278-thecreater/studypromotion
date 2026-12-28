@@ -114,7 +114,7 @@
       if (o.hidden) return;
       const c = optColor(o);
       const on = i === cur;
-      html += `<button type="button" role="option" class="ui-opt${on ? ' on' : ''}${o.value === '__new' ? ' new' : ''}" data-i="${i}" aria-selected="${on}"${o.disabled ? ' disabled' : ''}>` +
+      html += `<button type="button" role="option" class="ui-opt${on ? ' on' : ''}${o.value === '__new' ? ' new' : o.value === '__type' ? ' type' : ''}" data-i="${i}" aria-selected="${on}"${o.disabled ? ' disabled' : ''}>` +
         (c ? `<i class="sel-dot" style="background:${esc(c)}"></i>` : '') +
         `<span>${esc(o.textContent)}</span>${on ? '<svg class="ui-check" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</button>`;
     };

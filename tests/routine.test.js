@@ -147,3 +147,18 @@ test('과목을 지우면 이름만 남는다', () => {
   R.dropSubject(s, 'math', '수학');
   assert.deepEqual([s.routine.sets[0].blocks[0].sid, s.routine.sets[0].blocks[0].t, s.routine.school.blocks[0].t], [null, '수학', '수학']);
 });
+
+test('5분 단위로 적은 시각도 24시간을 겹침 없이 채운다', () => {
+  for (let i = 0; i < 400; i++) {
+    const wake = 300 + (i * 35) % 400, sleep = (1260 + (i * 25) % 400) % 1440, chunk = 10 + (i * 5) % 180, study = 10 + (i * 65) % 900;
+    const f = R.fill({ wake, sleep, meals: [wake, 725 + (i % 6) * 5, 1085], study, chunk, subs: ['a', 'b'] });
+    const cnt = new Array(1440).fill(0);
+    f.blocks.forEach((b) => { for (let k = 0; k < R.len(b); k++) cnt[(b.s + k) % 1440]++; });
+    assert.ok(cnt.every((c) => c === 1), `빈틈·겹침 없음 ${wake} ${sleep} ${chunk} ${study}`);
+    assert.equal(R.studyMin(f.blocks), f.study);
+    assert.ok(f.study <= study);
+  }
+  // 몇 분만 남으면 마지막 칸을 늘린다: 100분을 95분씩 → 한 칸
+  const one = R.fill({ wake: 430, sleep: 1405, meals: [430, null, null], study: 100, chunk: 95, subs: [] });
+  assert.deepEqual(one.blocks.filter((b) => b.k === 'study').map((b) => R.len(b)), [100]);
+});

@@ -252,6 +252,43 @@
     return box;
   }
   const opt = (list, cur, label) => (list.includes(cur) ? list : list.concat(cur).sort((a, b) => a - b)).map((v) => `<option value="${v == null ? '' : v}"${v === cur ? ' selected' : ''}>${esc(label(v))}</option>`).join('');
+  // 목록은 30분 단위라, 5분·10분 단위는 맨 위 '직접 입력'에서 적는다
+  const TYPE = '<option value="__type">직접 입력</option>';
+  // 시각(시:분) 또는 길이(시간·분)를 직접 적는 작은 창. o: { name, value, span 길이인지, min, max, bad(v) → 안 되는 까닭 }, done(분)
+  function typeTime(o, done) {
+    const two = (n) => String(n).padStart(2, '0'), v = o.value == null ? 0 : o.value;
+    const f = (id, val, max, lab) => `<input type="number" id="rt-type-${id}" min="0" max="${max}" inputmode="numeric" value="${val}" aria-label="${o.name} ${lab}">`;
+    dialog('rt-type', `${o.name} 직접 입력`, `
+      <span class="time-input clock-input rt-type-in">${o.span ? `${f('hour', Math.floor(v / 60), 16, '시간')}<b>시간</b>${f('min', v % 60, 59, '분')}<b>분</b>` : `${f('hour', Math.floor(v / 60), 24, '시')}<b aria-hidden="true">:</b>${f('min', two(v % 60), 59, '분')}`}</span>
+      <p class="crs-preview" id="rt-type-info" aria-live="polite"></p>
+      <div class="ask-actions"><button class="btn" type="button" id="rt-type-cancel">취소</button><button class="btn primary" type="submit" id="rt-type-ok">확인</button></div>`, (box, close) => {
+      const q = (x) => box.querySelector('#rt-type-' + x);
+      const make = () => {
+        const h = q('hour').value.trim(), m = q('min').value.trim();
+        if (h === '' && (m === '' || !o.span)) return { error: o.span ? '시간이나 분을 적어 주세요' : '시를 적어 주세요 (0 ~ 23)' };
+        if (o.span) {
+          const t = +(h || 0) * 60 + +(m || 0);
+          return Number.isInteger(t) && +h >= 0 && +m >= 0 && t >= o.min && t <= o.max ? { v: t } : { error: `${fm(o.min)}부터 ${fm(o.max)}까지 적을 수 있어요` };
+        }
+        const t = S.parseHM(h + ':' + two(+m || 0));
+        if (Number.isNaN(t)) return { error: '시각을 바르게 적어 주세요 (0:00 ~ 23:59)' };
+        const bad = o.bad && o.bad(t % R.DAY);
+        return bad ? { error: bad } : { v: t % R.DAY };
+      };
+      const draw = () => { const x = make(), h = Math.floor(x.v / 60); q('info').textContent = x.error || (o.span ? fm(x.v) : `${h < 1 ? '밤' : h < 12 ? '오전' : '오후'} ${h % 12 || 12}시${x.v % 60 ? ` ${x.v % 60}분` : ''}`); };
+      box.addEventListener('input', draw);
+      box.addEventListener('focusin', (e) => { if (e.target.type === 'number') e.target.select(); });
+      box.addEventListener('submit', (e) => {
+        e.preventDefault();
+        const x = make();
+        if (x.error) { toast(x.error); q('hour').focus(); return; }
+        close();
+        done(x.v);
+      });
+      draw();
+      q('hour').focus({ preventScroll: true });
+    });
+  }
   const steps = (a, b, d) => { const o = []; for (let m = a; m <= b; m += d) o.push(m); return o; };
 
   /* ---------- 하루 채우기 ---------- */
@@ -270,15 +307,17 @@
     if (!last.wake && vac && vac.morning <= 450) { o.wake = vac.morning - 60; o.meals[0] = o.wake; }
     let preset = 'week';
     const wakes = steps(300, 780, 30), sleeps = [1260, 1290, 1320, 1350, 1380, 1410, 0, 30, 60, 90, 120, 150, 180];
-    const meal = (i, list, name) => `<label class="field">${name}<select data-rt-f="meal${i}"><option value="">안 넣기</option>${opt(list, o.meals[i] == null ? list[0] : o.meals[i], hm).replace(o.meals[i] == null ? / selected/ : /$^/, '')}</select></label>`;
+    const late = (v) => (v < 720 ? v + R.DAY : v), bed = (v) => (v < 360 ? '밤 ' : '') + hm(v); // 자는 시각: 자정 넘긴 시각이 뒤로
+    const names = { wake: '일어나는 시각', sleep: '자는 시각', meal0: '아침', meal1: '점심', meal2: '저녁', study: '하루 공부', chunk: '한 번에 하는 공부' };
+    const meal = (i, list, name) => `<label class="field">${name}<select data-rt-f="meal${i}">${TYPE}<option value=""${o.meals[i] == null ? ' selected' : ''}>안 넣기</option>${opt(list, o.meals[i] == null ? list[0] : o.meals[i], hm).replace(o.meals[i] == null ? / selected/ : /$^/, '')}</select></label>`;
     const target = first ? '' : to === R.SCHOOL ? '등교일' : setName(R.byId(r, to));
     dialog('rt-fill', first ? '일과표 만들기' : `${target} 하루 채우기`, `
       <p class="muted small rt-lead">${first ? '몇 가지만 고르면 앱이 하루를 채워요. 나중에 칸마다 고칠 수 있어요.' : `지금 있는 ${esc(target)} 일과를 지우고 새로 채워요.`}</p>
-      <div class="crs-two"><label class="field">일어나는 시각<select data-rt-f="wake">${opt(wakes, o.wake, hm)}</select></label>
-      <label class="field">자는 시각<select data-rt-f="sleep">${(sleeps.includes(o.sleep) ? sleeps : sleeps.concat(o.sleep)).map((v) => `<option value="${v}"${v === o.sleep ? ' selected' : ''}>${v < 360 ? '밤 ' : ''}${hm(v)}</option>`).join('')}</select></label></div>
+      <div class="crs-two"><label class="field">일어나는 시각<select data-rt-f="wake">${TYPE}${opt(wakes, o.wake, hm)}</select></label>
+      <label class="field">자는 시각<select data-rt-f="sleep">${TYPE}${(sleeps.includes(o.sleep) ? sleeps : sleeps.concat(o.sleep).sort((a, b) => late(a) - late(b))).map((v) => `<option value="${v}"${v === o.sleep ? ' selected' : ''}>${bed(v)}</option>`).join('')}</select></label></div>
       <div class="rt-three">${meal(0, steps(300, 660, 30), '아침')}${meal(1, steps(660, 870, 30), '점심')}${meal(2, steps(990, 1260, 30), '저녁')}</div>
-      <div class="crs-two"><label class="field">하루 공부<select data-rt-f="study">${opt(steps(30, 960, 30), o.study, fm)}</select></label>
-      <label class="field">한 번에<select data-rt-f="chunk">${opt([30, 60, 90, 120, 180], o.chunk, fm)}</select></label></div>
+      <div class="crs-two"><label class="field">하루 공부<select data-rt-f="study">${TYPE}${opt(steps(30, 960, 30), o.study, fm)}</select></label>
+      <label class="field">한 번에<select data-rt-f="chunk">${TYPE}${opt([30, 60, 90, 120, 180], o.chunk, fm)}</select></label></div>
       <div class="field"><span>공부할 과목</span><div class="lock-chips crs-chips" id="rt-subs"></div></div>
       ${first ? '<div class="field"><span>요일은 어떻게 나눌까요 <small>나중에 바꿀 수 있어요</small></span><div class="lock-chips crs-chips" id="rt-presets"></div></div>' : ''}
       <p class="crs-preview" id="rt-prev" aria-live="polite"></p>
@@ -289,17 +328,36 @@
         const f = R.fill(o), n = f.blocks.filter((b) => b.k === 'study').length;
         box.querySelector('#rt-prev').innerHTML = f.study < o.study ? `이 시각에는 공부가 <b>${fm(f.study)}</b>까지 들어가요. 한 번에 하는 시간을 늘리거나 자는 시각을 늦추면 더 들어가요.` : `공부 <b>${fm(f.study)}</b>을 ${n}번에 나눠 넣어요. 공부 사이에는 30분씩 쉬어요.`;
       };
-      box.addEventListener('change', (e) => {
-        const k = e.target.dataset.rtF;
-        if (!k) return;
-        const v = e.target.value === '' ? null : +e.target.value;
+      const now = (k) => (k.startsWith('meal') ? o.meals[+k.slice(4)] : o[k]);
+      // 고르는 칸에 값을 보인다. 목록에 없는 시각이면 제자리에 끼워 넣는다
+      const show = (k, v) => {
+        const s = box.querySelector(`[data-rt-f="${k}"]`), val = v == null ? '' : String(v), ord = k === 'sleep' ? late : (x) => x;
+        if (![...s.options].some((x) => x.value === val)) {
+          const after = [...s.options].find((x) => /^\d+$/.test(x.value) && ord(+x.value) > ord(v));
+          s.insertBefore(new Option(k === 'sleep' ? bed(v) : k === 'study' || k === 'chunk' ? fm(v) : hm(v), val), after || null);
+        }
+        s.value = val;
+      };
+      const set = (k, v) => {
         if (k.startsWith('meal')) o.meals[+k.slice(4)] = v;
         else {
           // 아침이 일어나는 시각에 맞춰져 있었으면 같이 옮긴다
-          if (k === 'wake' && o.meals[0] === o.wake) { o.meals[0] = v; const m = box.querySelector('[data-rt-f="meal0"]'); if ([...m.options].some((x) => +x.value === v && x.value !== '')) m.value = String(v); else { m.insertAdjacentHTML('beforeend', `<option value="${v}">${hm(v)}</option>`); m.value = String(v); } }
+          if (k === 'wake' && o.meals[0] === o.wake) { o.meals[0] = v; show('meal0', v); }
           o[k] = v;
         }
+        show(k, v);
         draw();
+      };
+      box.addEventListener('change', (e) => {
+        const k = e.target.dataset.rtF;
+        if (!k) return;
+        if (e.target.value !== '__type') { set(k, e.target.value === '' ? null : +e.target.value); return; }
+        show(k, now(k));
+        const span = k === 'study' || k === 'chunk', base = { meal0: 450, meal1: 750, meal2: 1080 };
+        typeTime({
+          name: names[k], value: now(k) == null ? base[k] : now(k), span, min: 10, max: k === 'chunk' ? 300 : 960,
+          bad: (v) => ((k === 'wake' && v === o.sleep) || (k === 'sleep' && v === o.wake) ? '일어나는 시각과 자는 시각을 다르게 적어 주세요' : ''),
+        }, (v) => set(k, v));
       });
       box.addEventListener('click', (e) => {
         const b = e.target.closest('[data-rt-sub], [data-rt-preset]');
