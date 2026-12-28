@@ -52,7 +52,7 @@
   function plansOf(key, st, lv) {
     if (!S) return [];
     const t = now();
-    return S.forDay(st.events || [], key).map((o) => Object.assign(o, {
+    return S.forDay(window.Routine ? window.Routine.withEvents([key]) : st.events || [], key).map((o) => Object.assign(o, {
       got: S.actualMinutes(o, st.sessions, lv),
       status: S.status(o, st.sessions, t, lv),
     }));
@@ -187,7 +187,7 @@
       const sub = ev.kind === 'study' ? subjectOf(ev.subjectId) : null;
       const task = ev.taskId ? store.get().tasks.find((x) => x.id === ev.taskId) : null;
       const head = sub ? `<i class="dot" style="background:${esc(sub.color)}"></i>${esc(sub.name)}` : ev.kind === 'other' ? `<i class="dot" style="background:${OTHER}"></i>${esc(ev.title)}` : esc(ev.title || '공부');
-      const subline = [sub && ev.title ? ev.title : '', task ? '할 일: ' + task.title : '', ev.kind === 'other' ? '다른 일정' : '', S.repeatText(ev)].filter(Boolean).map(esc).join(' · ');
+      const subline = [sub && ev.title ? ev.title : '', task ? '할 일: ' + task.title : '', ev.kind === 'other' ? '다른 일정' : '', ev.routine ? '방학 일과표' : '', S.repeatText(ev)].filter(Boolean).map(esc).join(' · ');
       const doing = d.live && ev.kind === 'study' && (d.live.subjectId || null) === (ev.subjectId || null) && d.live.from < o.to && d.live.to > o.from;
       let st = '';
       if (ev.kind === 'other') st = '';
@@ -327,7 +327,7 @@
     const thisWeek = S.weekStart(today());
     $('#wk-today').hidden = ws === thisWeek;
     const st = store.get();
-    const planned = S.plannedMinutes(st.events || [], ws, shiftKey(ws, 6));
+    const planned = w.days.reduce((a, d) => a + d.plans.reduce((n, o) => n + (o.ev.kind === 'study' ? o.minutes : 0), 0), 0);
     const studied = w.days.reduce((s, d) => s + (d.key <= today() ? d.minutes : 0), 0);
     const label = ws === thisWeek ? '이번 주' : '이 주';
     $('#wk-sum').innerHTML = ws > thisWeek

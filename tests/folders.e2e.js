@@ -331,7 +331,7 @@ function seed() {
     await page.context().close();
   }
 
-  console.log('10) 끝낸 덱 (5.6): 정리 → 복습 끝내기 → 복습할 카드에서 빠짐 → 다시 복습하기');
+  console.log('10) 끝낸 덱 (5.5): 정리 → 복습 끝내기 → 복습할 카드에서 빠짐 → 다시 복습하기');
   for (const [w, dark] of [[390, false], [320, true]]) {
     const n = (x) => x.evaluate(() => document.querySelector('#h-due').textContent);
     const goHome = async () => { await page.evaluate(() => App.go('home')); await page.waitForTimeout(200); return +(await n(page)); };

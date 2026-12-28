@@ -203,6 +203,7 @@
   }
 
   /* ---------- 홈: 겨울방학 칸 ---------- */
+  const rtRow = () => (root.Routine ? root.Routine.homeRow() : ''); // 방학 하루 일과표 (js/routine.js)
   function morningWeek(st, vac, t) {
     const sessions = st.sessions;
     const mon = W.mondayOf(t);
@@ -242,7 +243,7 @@
     let html = '';
     if (ph.phase === 'before') {
       html = `<div class="wv-big"><b>방학까지 D-${ph.dLeft}</b><span>${dayLabel(vac.start)} ~ ${dayLabel(vac.end)} · ${vac.days}일</span></div>
-        <p class="wv-line muted small">${esc(goalText)}</p>${goalRow(st)}`;
+        <p class="wv-line muted small">${esc(goalText)}</p>${rtRow()}${goalRow(st)}`;
     } else if (ph.phase === 'on') {
       const school = W.isSchoolDay(vac, t);
       const nextSchool = vac.school.find((k) => k > t);
@@ -251,7 +252,7 @@
       html = `<div class="wv-big"><b>개학 D-${ph.dLeft}</b><span>방학 ${ph.day}일째 / ${vac.days}일 · 개학 ${dayLabel(vac.back)}</span></div>
         <div class="wv-prog" role="img" aria-label="방학 ${ph.pct}% 지남"><i style="width:${ph.pct}%"></i></div>
         <p class="wv-line small">${line}</p>
-        ${morningWeek(st, vac, t)}${goalRow(st)}`;
+        ${rtRow()}${morningWeek(st, vac, t)}${goalRow(st)}`;
     } else {
       const r = W.review(st, st.settings, vac.start, vac.end);
       html = `<div class="wv-big"><b>겨울방학 끝!</b><span>${vac.days}일 동안 ${fmt(r.total)} · 공부한 날 ${r.days}일</span></div>${goalRow(st)}`;

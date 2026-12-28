@@ -144,7 +144,7 @@ test('도구: tools/card_link.py --folder가 앱과 같은 링크를 만든다',
   assert.strictEqual(out, CardLink.build({ folder: '스페인어 표현', deck: '스페인어 표현 1', cards: [['hola', '안녕'], ['comer (v.)', '먹다']] }, 'https://x/'));
 });
 
-test('끝낸 덱(5.6): 오늘 복습할 카드·폴더째 복습·묶기 제안에서 빠지고 목록 맨 아래에 모인다', () => {
+test('끝낸 덱(5.5): 오늘 복습할 카드·폴더째 복습·묶기 제안에서 빠지고 목록 맨 아래에 모인다', () => {
   const due = () => true, card = (id, deckId) => ({ id, deckId });
   const st = {
     folders: [{ id: 'f', name: '영어' }, { id: 'g', name: '끝난 폴더' }, { id: 'e', name: '빈 폴더' }], settings: {},
