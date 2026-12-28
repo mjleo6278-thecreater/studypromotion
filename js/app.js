@@ -340,8 +340,7 @@
   }
 
   function dueCards() {
-    const t = now();
-    return store.get().cards.filter((c) => SRS.isDue(c, t));
+    return window.Folders.dueCards(store.get(), now(), SRS.isDue); // 끝낸 덱의 카드는 뺀다
   }
 
   // 체스 말 그림 (글꼴마다 체스 기호 모양이 달라서 직접 그린다). 폰의 .scarf는 겨울 꾸밈 목도리 (5.0, html.winter일 때만 보임)
@@ -1170,6 +1169,7 @@
         st.cards.push(SRS.newCard({ id: uid(), deckId, front: c.front, back: c.back, fig, createdAt: t }, t));
         added++;
       });
+      if (added) delete st.decks.find((d) => d.id === deckId).doneAt; // 끝낸 덱이면 다시 복습한다
     });
     toast(added ? `‘${p.name}’ 카드 ${added}장을 받았어요` : '이미 모든 카드가 있어요');
     openDeck(deckId);
@@ -1198,13 +1198,15 @@
     if (!d) { openDeckId = null; showReviewPane('home'); return renderDecks(); }
     const cards = deckCards(d.id);
     const t = now();
-    const due = cards.filter((c) => SRS.isDue(c, t)).length;
+    const over = !!d.doneAt; // 복습을 끝낸 덱 (js/folders.js)
+    const due = over ? 0 : cards.filter((c) => SRS.isDue(c, t)).length;
     $('#deck-title').textContent = d.name;
     if (window.Folders) window.Folders.detail(d); // 제목 아래 폴더 단추
-    $('#deck-summary').textContent = `카드 ${cards.length}장 · 오늘 복습할 카드 ${due}장`;
+    $('#deck-summary').textContent = over ? `카드 ${cards.length}장 · 복습을 끝낸 덱이에요. 오늘 복습할 카드에 나오지 않아요` : `카드 ${cards.length}장 · 오늘 복습할 카드 ${due}장`;
+    $('#deck-study').hidden = over;
     $('#deck-study').disabled = due === 0;
     $('#deck-voice').disabled = cards.length === 0; // 말로 복습: 오늘 복습할 카드가 없어도 '듣기만'은 된다
-    $('#deck-voice').hidden = cards.length > 0 && cards.every((c) => c.fig); // 그림 카드(공식 덱)는 말로 복습에서 뺀다 (js/voice.js)
+    $('#deck-voice').hidden = over || (cards.length > 0 && cards.every((c) => c.fig)); // 그림 카드(공식 덱)는 말로 복습에서 뺀다 (js/voice.js)
     const F = Formulas();
     $('#deck-poster').hidden = !(d.pack && F && F.PACKS[d.pack]);
     // 고치는 중인 카드는 다시 그려도 입력한 글자와 커서를 유지
@@ -1219,7 +1221,7 @@
           <input name="back" value="${esc(b)}" required maxlength="500" aria-label="뒷면 (정답)" autocomplete="off">
           <span class="card-edit-actions"><button class="btn sm" type="button" data-card-cancel>취소</button><button class="btn primary sm" type="submit">저장</button></span></form></li>`;
       }
-      const next = SRS.isDue(c, t) ? '복습 대기' : `${Stats.dateKey(c.due).slice(5).replace('-', '/')} 복습`;
+      const next = over ? '끝냄' : SRS.isDue(c, t) ? '복습 대기' : `${Stats.dateKey(c.due).slice(5).replace('-', '/')} 복습`;
       return `<li class="card-row${c.fig ? ' has-fig' : ''}" data-card="${esc(c.id)}">${F && c.fig ? F.thumb(c) : ''}<span>${esc(c.front)}</span><span class="muted-text">${esc(c.back)}</span><span class="muted">${next}</span><button class="icon-btn card-edit-btn" aria-label="카드 고치기" title="고치기">${ic('edit')}</button><button class="icon-btn card-del" aria-label="카드 삭제" title="삭제">${ic('x')}</button></li>`;
     }).join('') || '<li class="empty">카드를 추가해 보세요.</li>';
     if (draft && draft.focus) { const el = $('#card-list .card-edit [name="' + draft.focus + '"]'); if (el) el.focus(); }
@@ -1273,7 +1275,11 @@
 
   function addCards(pairs) {
     const t = now();
-    store.update((st) => pairs.forEach(([front, back]) => st.cards.push(SRS.newCard({ id: uid(), deckId: openDeckId, front, back, createdAt: t }, t))));
+    store.update((st) => {
+      const d = st.decks.find((x) => x.id === openDeckId);
+      if (d) delete d.doneAt; // 끝낸 덱에 카드를 넣으면 다시 복습한다
+      pairs.forEach(([front, back]) => st.cards.push(SRS.newCard({ id: uid(), deckId: openDeckId, front, back, createdAt: t }, t)));
+    });
   }
 
   $('#card-form').addEventListener('submit', (e) => {

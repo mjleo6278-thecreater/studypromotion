@@ -309,7 +309,7 @@ const SW = 'studypromotion.stopwatch';
   assert(/버전 5\.5/.test(await page.textContent('#app-version')) && /최신/.test(await page.textContent('#ver-tabs [data-ver-tab] >> nth=0')), '앱 소개의 버전과 같고 ‘최신’ 표시');
   const shown = () => page.$$eval('#about-news .ver', (els) => els.filter((e) => !e.hidden && e.offsetParent !== null).map((e) => ({ v: e.dataset.ver, when: e.querySelector('.ver-when').textContent, n: e.querySelectorAll('.news li').length })));
   let sh = await shown();
-  assert(sh.length === 1 && sh[0].v === '5.5' && /버전 5\.5 · 2026년 12월 28일 업데이트/.test(sh[0].when) && /방학 하루 일과표/.test(await page.textContent('#about-news .ver:not([hidden])')), '5.5 소식: 방학 하루 일과표 ' + sh[0].when);
+  assert(sh.length === 1 && sh[0].v === '5.5' && /버전 5\.5 · 2026년 12월 28일 업데이트/.test(sh[0].when) && /방학 하루 일과표.*안 쓰는 덱 끝내기/s.test(await page.textContent('#about-news .ver:not([hidden])')), '5.5 소식: 방학 하루 일과표 ' + sh[0].when);
   await page.tap('#ver-tabs [data-ver-tab="5.3"]');
   sh = await shown();
   assert(sh.length === 1 && sh[0].v === '5.3' && /버전 5\.3 · 2026년 12월 25일 업데이트/.test(sh[0].when) && /한 수 대국/.test(await page.textContent('#about-news .ver:not([hidden])')), '5.3 소식: 겨울 활동 ' + sh[0].when);

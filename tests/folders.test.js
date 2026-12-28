@@ -143,3 +143,25 @@ test('도구: tools/card_link.py --folder가 앱과 같은 링크를 만든다',
   }
   assert.strictEqual(out, CardLink.build({ folder: '스페인어 표현', deck: '스페인어 표현 1', cards: [['hola', '안녕'], ['comer (v.)', '먹다']] }, 'https://x/'));
 });
+
+test('끝낸 덱(5.5): 오늘 복습할 카드·폴더째 복습·묶기 제안에서 빠지고 목록 맨 아래에 모인다', () => {
+  const due = () => true, card = (id, deckId) => ({ id, deckId });
+  const st = {
+    folders: [{ id: 'f', name: '영어' }, { id: 'g', name: '끝난 폴더' }, { id: 'e', name: '빈 폴더' }], settings: {},
+    decks: [deck('a', '영어 1', 'f'), Object.assign(deck('b', '영어 2', 'f'), { doneAt: 5 }), Object.assign(deck('c', '옛 단어', 'g'), { doneAt: 5 }), deck('d', '단어')],
+    cards: [card('a1', 'a'), card('b1', 'b'), card('c1', 'c'), card('d1', 'd')],
+  };
+  assert.deepStrictEqual(F.dueCards(st, 0, due).map((c) => c.id), ['a1', 'd1']);
+  assert.deepStrictEqual(F.studyQueue(st, 'f', 0, due, 'deck'), ['a1']);
+  assert.deepStrictEqual(F.studyQueue(st, 'g', 0, due, 'deck'), []);
+  const o = { t: 0, esc: String, ic: () => '', isDue: due, open: new Set(['f']), sel: null };
+  let h = F.listHTML(st, o);
+  assert.ok(/끝낸 덱 2개/.test(h) && !/data-deck="b"|data-deck="c"|끝난 폴더/.test(h) && /빈 폴더/.test(h) && /덱 1개 · 카드 1장/.test(h));
+  h = F.listHTML(st, Object.assign({}, o, { doneOpen: true }));
+  assert.ok(/data-deck="b"/.test(h) && /data-deck="c"/.test(h));
+  h = F.listHTML(st, Object.assign({}, o, { sel: new Set() }));
+  assert.ok(!/data-sel-deck="b"/.test(h) && /data-sel-deck="a"/.test(h), '정리에는 복습 중인 덱만');
+  assert.strictEqual(normalize(st).decks[1].doneAt, 5, '저장본을 읽어도 남는다');
+  const s2 = { decks: ['1', '2', '3'].map((n) => Object.assign(deck(n, '수특 ' + n), n === '3' ? { doneAt: 1 } : {})), folders: [], cards: [], settings: {} };
+  assert.deepStrictEqual(F.suggest(s2), []);
+});

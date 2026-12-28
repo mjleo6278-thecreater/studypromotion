@@ -275,7 +275,7 @@
     const { store, uid, now } = root.App;
     const t = now();
     const added = [];
-    let deckId = null, deckName = '', madeDeck = false, madeFolder = null;
+    let deckId = null, deckName = '', madeDeck = false, madeFolder = null, wasDone = 0;
     const Fo = root.Folders;
     store.update((st) => {
       let d = choice.deckId ? st.decks.find((x) => x.id === choice.deckId) : null;
@@ -302,6 +302,7 @@
         added.push(id);
         st.cards.push(root.SRS.newCard({ id, deckId: d.id, front, back, createdAt: t, from: o.from || 'link' }, t));
       });
+      if (added.length && d.doneAt) { wasDone = d.doneAt; delete d.doneAt; } // 끝낸 덱에 새 카드가 들어오면 다시 복습한다
     });
     if (root.App.openDeck && !stay) root.App.openDeck(deckId);
     root.App.toast(`'${deckName}' 덱에 카드 ${added.length}장을 넣었어요`, {
@@ -310,6 +311,7 @@
         const ids = new Set(added);
         store.update((st) => {
           st.cards = st.cards.filter((c) => !ids.has(c.id));
+          if (wasDone) { const d = st.decks.find((x) => x.id === deckId); if (d) d.doneAt = wasDone; }
           if (madeDeck && !st.cards.some((c) => c.deckId === deckId)) st.decks = st.decks.filter((x) => x.id !== deckId);
           if (madeFolder && !st.decks.some((d) => d.folderId === madeFolder)) st.folders = (st.folders || []).filter((f) => f.id !== madeFolder);
         });
