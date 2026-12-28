@@ -30,6 +30,7 @@
     { id: 'grchat', kind: 'sub', parent: 'group', group: '그룹 안', name: '그룹 채팅', desc: '그룹 사람끼리 글로 이야기 · 빠른 말' },
     { id: 'ai', kind: 'sub', group: '어디서나', name: 'AI 도우미 세컨드', desc: '오른쪽 아래 둥근 버튼' },
     { id: 'winter', kind: 'sub', group: '어디서나', name: '겨울 꾸밈', desc: '눈 내리는 시작 화면 · 체스 말 목도리 (3월 1일까지)' },
+    { id: 'routine', kind: 'sub', group: '겨울 활동', name: '방학 하루 일과표', desc: '하루를 미리 짜 두고 지금 할 일 보기 · 요일마다 다르게' },
     { id: 'match', kind: 'sub', needs: 'timer', group: '겨울 활동', name: '한 수 대국', desc: '친구와 체스 · 공부 30분에 한 수' },
     { id: 'school', kind: 'sub', needs: 'timer', group: '겨울 활동', name: '겨울학교', desc: '모두 같은 교시 시간표 · 종 · 친구 자리' },
     { id: 'clock', kind: 'sub', needs: 'timer', group: '겨울 활동', name: '체스 시계', desc: '공부 시계와 쉬는 시계의 하루 승부' },
