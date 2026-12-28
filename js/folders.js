@@ -7,7 +7,9 @@
  * - 폴더 안에서는 덱 이름 앞부분(폴더 이름)을 빼고 짧게 보인다. 덱 이름 자체는 그대로 둔다
  * - 묶기 제안: 폴더 밖 덱 중 이름 첫 낱말이 같은 덱이 3개 이상이면 같은 앞부분을 폴더 이름으로 묶자고 묻는다.
  *   묶지 않은 이름은 settings.folderSkip에 남겨 다시 묻지 않는다 (계정에 같이 저장)
- * - 정리: 덱을 여러 개 골라 한 번에 옮긴다
+ * - 정리: 덱을 여러 개 골라 한 번에 옮기거나 복습을 끝낸다
+ * - 끝낸 덱 (v5.6): 덱에 doneAt. 카드와 복습 기록은 그대로 두고 오늘 복습할 카드에서만 뺀다.
+ *   덱 목록 맨 아래 '끝낸 덱'에 모이고, 덱 화면에서 다시 복습할 수 있다. 끝낸 덱에 카드를 새로 넣으면 다시 복습한다
  * - 링크로 카드 가져오기(js/cardlink.js)의 folder= 와 확인 창의 '넣을 폴더'
  * - 폴더째 복습: 펼친 폴더 맨 위 단추로 폴더 안 모든 덱의 오늘 카드를 한 번에 (복습 화면은 js/app.js)
  */
@@ -21,6 +23,14 @@
   const byId = (st, id) => (id ? list(st).find((f) => f.id === id) || null : null);
   function folderOf(st, deck) { return deck && deck.folderId ? byId(st, deck.folderId) : null; }
   function byName(st, name) { const n = norm(name); return n ? list(st).find((f) => norm(f.name) === n) || null : null; }
+
+  // 끝낸 덱: 더는 복습하지 않는 덱
+  const isDone = (d) => !!(d && d.doneAt);
+  // 오늘 복습할 카드 (끝낸 덱의 카드는 뺀다)
+  function dueCards(st, t, isDue) {
+    const done = new Set(((st && st.decks) || []).filter(isDone).map((d) => d.id));
+    return ((st && st.cards) || []).filter((c) => !done.has(c.deckId) && isDue(c, t));
+  }
 
   // 폴더 안에서 보여 줄 짧은 이름: '스페인어 표현 1 F·G·H' (폴더 '스페인어 표현') → '1 F·G·H'
   // 낱말 중간에서 끊기면('수특영어'를 '수특' 폴더에서) 그대로 둔다
@@ -49,6 +59,7 @@
     const no = new Set((skip || (st && st.settings && st.settings.folderSkip) || []).map(norm));
     const by = new Map();
     group(st).loose.forEach((d) => {
+      if (isDone(d)) return;
       const w = clean(d.name, 200).split(' ');
       if (w.length < 2) return;
       const k = w[0].toLowerCase();
@@ -91,7 +102,7 @@
     const g = group(st).folders.find((x) => x.f.id === fid);
     if (!g) return [];
     const cards = (st && st.cards) || [];
-    const per = g.decks.map((d) => cards.filter((c) => c.deckId === d.id && isDue(c, t)).map((c) => c.id));
+    const per = g.decks.filter((d) => !isDone(d)).map((d) => cards.filter((c) => c.deckId === d.id && isDue(c, t)).map((c) => c.id));
     if (order === 'deck') return [].concat(...per.map(shuffle));
     return shuffle([].concat(...per));
   }
@@ -109,13 +120,18 @@
   }
 
   // 복습 탭 덱 목록 (#deck-list 안)
-  //  o: { t, esc, ic, isDue, open: Set(펼친 폴더 id), sel: Set(고른 덱 id) | null (정리 중이 아니면) }
+  //  o: { t, esc, ic, isDue, open: Set(펼친 폴더 id), sel: Set(고른 덱 id) | null (정리 중이 아니면), doneOpen: 끝낸 덱 펼침 }
   function listHTML(st, o) {
     const { esc, ic } = o;
     const decks = (st && st.decks) || [];
     if (!decks.length && !list(st).length) return '<li class="empty">덱이 없어요. 아래에서 첫 덱을 만들어 보세요.</li>';
     const S = deckStats(st, o.t, o.isDue);
-    const g = group(st);
+    const all = group(st), doneDecks = decks.filter(isDone);
+    // 끝낸 덱은 맨 아래로 따로. 덱을 모두 끝낸 폴더도 목록에서 감춘다 (빈 폴더는 그대로)
+    const g = {
+      folders: all.folders.map((x) => ({ f: x.f, decks: x.decks.filter((d) => !isDone(d)), had: x.decks.length })).filter((x) => x.decks.length || !x.had),
+      loose: all.loose.filter((d) => !isDone(d)),
+    };
     const badge = (due) => `<span class="badge${due ? '' : ' zero'}">${due ? `복습 ${due}장` : '복습 완료'}</span>`;
     const label = (d, f) => esc(f ? shortName(d.name, f.name) : d.name);
     const sub = (n) => `<div class="muted" style="font-size:13px">카드 ${n}장</div>`;
@@ -152,10 +168,15 @@
     });
     if (g.folders.length && g.loose.length) h += '<li class="fd-loose">폴더 밖</li>';
     h += g.loose.map((d) => deckRow(d, null)).join('');
+    if (doneDecks.length) {
+      if (!h) h += '<li class="empty">복습 중인 덱이 없어요.</li>';
+      h += `<li class="fd-done${o.doneOpen ? ' open' : ''}"><button type="button" class="fd-done-btn" data-fd-done aria-expanded="${!!o.doneOpen}">${ic('check')}<b>끝낸 덱 ${doneDecks.length}개</b>${ic('chev', 'fd-chev')}</button></li>`;
+      if (o.doneOpen) h += doneDecks.map((d) => `<li class="deck fd-over" data-deck="${esc(d.id)}"><div><div class="deck-name">${esc(d.name)}</div>${sub(S(d.id).n)}</div><span class="badge zero">끝냄</span></li>`).join('');
+    }
     return h;
   }
 
-  const api = { LIMIT, MIN_GROUP, clean, list, byId, byName, folderOf, shortName, group, suggest, guess, sections, studyQueue, listHTML };
+  const api = { isDone, dueCards, LIMIT, MIN_GROUP, clean, list, byId, byName, folderOf, shortName, group, suggest, guess, sections, studyQueue, listHTML };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.Folders = api;
 
@@ -167,6 +188,7 @@
   let open = new Set();
   try { const v = JSON.parse(localStorage.getItem(OPEN_KEY) || '[]'); if (Array.isArray(v)) open = new Set(v.filter((x) => typeof x === 'string')); } catch (e) { /* 무시 */ }
   const saveOpen = () => { try { localStorage.setItem(OPEN_KEY, JSON.stringify([...open])); } catch (e) { /* 무시 */ } };
+  let doneOpen = false; // 끝낸 덱 펼침 (앱을 새로 열면 접힌다)
   let sel = null; // 정리 중이면 고른 덱 id Set
   let target = null; // ‘＋ 폴더’로 새 폴더를 만든 뒤 바로 덱을 고를 때 그 폴더 id
   let sgEdit = {}; // 묶기 제안에서 고친 이름·뺀 줄 { 처음 이름: { name, off } }
@@ -251,26 +273,42 @@
     return before.length;
   }
 
+  // 덱들의 복습을 끝내거나(done) 다시 시작한다 (되돌리기 알림)
+  function setDone(ids, done) {
+    const { store, toast, now } = A();
+    const t = now(), before = [];
+    store.update((st) => st.decks.forEach((d) => {
+      if (!ids.includes(d.id) || isDone(d) === done) return;
+      before.push([d.id, d.doneAt]);
+      if (done) d.doneAt = t; else delete d.doneAt;
+    }));
+    if (!before.length) return;
+    toast(done ? `덱 ${before.length}개의 복습을 끝냈어요. ‘끝낸 덱’에 남아 있어요` : '다시 복습할 덱에 넣었어요', {
+      action: '되돌리기',
+      onAction: () => store.update((st) => before.forEach(([id, old]) => { const d = st.decks.find((x) => x.id === id); if (!d) return; if (old) d.doneAt = old; else delete d.doneAt; })),
+    });
+  }
+
   /* ----- 덱 목록 그리기 (app.js renderDecks가 부른다) ----- */
   function render() {
     const a = A();
     if (!a) return;
     const st = a.store.get();
     if (sel) {
-      const ids = new Set(st.decks.map((d) => d.id));
+      const ids = new Set(st.decks.filter((d) => !isDone(d)).map((d) => d.id));
       [...sel].forEach((id) => { if (!ids.has(id)) sel.delete(id); });
       if (target && !byId(st, target)) target = null;
     }
-    $('#deck-list').innerHTML = listHTML(st, { t: a.now(), esc: a.esc, ic: a.ic, isDue: root.SRS.isDue, open, sel });
+    $('#deck-list').innerHTML = listHTML(st, { t: a.now(), esc: a.esc, ic: a.ic, isDue: root.SRS.isDue, open, sel, doneOpen });
     $('#deck-head-title').textContent = sel ? '덱 정리' : '덱';
-    $('#deck-sort').hidden = !!sel || st.decks.length < 2;
+    $('#deck-sort').hidden = !!sel || !st.decks.some((d) => !isDone(d));
     $('#deck-newfolder').hidden = !!sel;
     $('#deck-sort-done').hidden = !sel;
     $('#deck-form').hidden = !!sel;
     const tf = byId(st, target);
     const hint = $('#fd-sel-hint');
     hint.hidden = !sel;
-    if (sel) hint.textContent = tf ? `‘${tf.name}’ 폴더에 넣을 덱을 고르세요.` : '옮길 덱을 고른 뒤 아래 단추를 누르세요.';
+    if (sel) hint.textContent = tf ? `‘${tf.name}’ 폴더에 넣을 덱을 고르세요.` : '폴더로 옮기거나 복습을 끝낼 덱을 고르세요.';
     const bar = $('#fd-bar');
     bar.hidden = !sel;
     if (sel) {
@@ -278,6 +316,9 @@
       const btn = bar.querySelector('[data-fd-move]');
       btn.querySelector('span').textContent = tf ? `‘${tf.name}’에 넣기` : '폴더로 옮기기';
       btn.disabled = !sel.size;
+      const fin = bar.querySelector('[data-fd-finish]');
+      fin.hidden = !!tf; // ‘＋ 폴더’로 새 폴더에 넣을 덱을 고르는 중에는 넣기만
+      fin.disabled = !sel.size;
     }
     renderSuggest(st);
   }
@@ -436,10 +477,20 @@
     else relist();
   }
 
+  function finishSelected() {
+    if (!sel || !sel.size) return;
+    const ids = [...sel];
+    stopSelect();
+    setDone(ids, true);
+  }
+
   /* ----- 덱 화면: 폴더 단추 (app.js renderDeckDetail이 부른다) ----- */
   function detail(deck) {
     const a = A(), btn = $('#deck-folder');
     if (!a || !btn || !deck) return;
+    const over = isDone(deck);
+    $('#deck-finish').hidden = over;
+    $('#deck-resume').hidden = !over;
     const f = folderOf(a.store.get(), deck);
     btn.querySelector('span').textContent = f ? f.name : '폴더에 넣기';
     btn.classList.toggle('none', !f);
@@ -467,6 +518,7 @@
       if (fo) { const id = fo.dataset.folder; if (open.has(id)) open.delete(id); else open.add(id); saveOpen(); relist(); return; }
       const fs = t.closest('[data-fd-study]');
       if (fs) { if (!fs.disabled) A().review.studyFolder(fs.dataset.fdStudy); return; }
+      if (t.closest('[data-fd-done]')) { doneOpen = !doneOpen; relist(); return; }
       const nw = t.closest('[data-fd-new]');
       if (nw) { newDeckIn(nw.dataset.fdNew); return; }
       const mn = t.closest('[data-fd-menu]');
@@ -477,7 +529,7 @@
       if (gp && sel) {
         const fid = gp.dataset.selGrp;
         const g = group(A().store.get());
-        const ds = fid ? ((g.folders.find((x) => x.f.id === fid) || {}).decks || []) : g.loose;
+        const ds = (fid ? ((g.folders.find((x) => x.f.id === fid) || {}).decks || []) : g.loose).filter((d) => !isDone(d));
         const all = ds.every((d) => sel.has(d.id));
         ds.forEach((d) => { if (all) sel.delete(d.id); else sel.add(d.id); });
         relist();
@@ -496,13 +548,15 @@
       const id = await newFolder();
       if (!id) return;
       const a = A();
-      const loose = group(a.store.get()).loose.length;
-      if (a.store.get().decks.length) {
+      const loose = group(a.store.get()).loose.filter((d) => !isDone(d)).length;
+      if (a.store.get().decks.some((d) => !isDone(d))) {
         a.toast(loose ? '새 폴더를 만들었어요. 넣을 덱을 고르세요' : '새 폴더를 만들었어요');
         startSelect(id);
       } else { open.add(id); saveOpen(); relist(); a.toast('새 폴더를 만들었어요'); }
     });
-    $('#fd-bar').addEventListener('click', (e) => { if (e.target.closest('[data-fd-move]')) moveSelected(); });
+    $('#fd-bar').addEventListener('click', (e) => { if (e.target.closest('[data-fd-move]')) moveSelected(); else if (e.target.closest('[data-fd-finish]')) finishSelected(); });
+    $('#deck-finish').addEventListener('click', () => { const id = A().review.deckId(); if (id) setDone([id], true); });
+    $('#deck-resume').addEventListener('click', () => { const id = A().review.deckId(); if (id) setDone([id], false); });
     const sg = $('#fd-suggest');
     sg.addEventListener('click', (e) => {
       const row = e.target.closest('[data-sg]');

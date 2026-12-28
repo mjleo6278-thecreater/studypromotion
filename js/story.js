@@ -99,7 +99,7 @@
   // 끝 화면 '말로 복습 해 보기': 오늘 복습할 카드가 가장 많은 덱(같으면 카드가 많은 덱)으로
   function tryVoice() {
     const st = App.store.get();
-    const decks = st.decks || [];
+    const decks = (st.decks || []).filter((d) => !d.doneAt); // 복습을 끝낸 덱은 뺀다
     if (!decks.length) { App.openDeck(null); toast('덱을 하나 만들면 덱 화면에서 ‘말로 복습’을 쓸 수 있어요'); return; }
     const t = App.now();
     const due = (c) => (window.SRS ? window.SRS.isDue(c, t) : true);

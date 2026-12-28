@@ -207,7 +207,7 @@
       today, clock: d.getHours() + ':' + pad2(d.getMinutes()),
       subjects: state.subjects.slice(0, LIMIT.subjects).map((s) => str(s.name, LIMIT.subject)),
       tasks, moreTasks: Math.max(0, open.length - tasks.length), exams, events, moreEvents: Math.max(0, evs.length - events.length),
-      decks: state.decks.slice(0, LIMIT.decks).map((x) => str(x.name, LIMIT.name)),
+      decks: state.decks.filter((x) => !x.doneAt).slice(0, LIMIT.decks).map((x) => str(x.name, LIMIT.name)),
       settings: { dailyGoalMin: set.dailyGoalMin, focusMin: set.focusMin, breakMin: set.breakMin },
       vac: vacText(set, today),
       todayMin: Stats.minutesOn(state.sessions, now),
@@ -947,6 +947,7 @@
       } else if (op.type === 'add_card') {
         let deck = state.decks.find((x) => norm(x.name) === norm(d.deckName));
         if (!deck) { deck = { id: uid(), name: d.deckName, createdAt: now }; state.decks.push(deck); inv.push({ t: 'deck', id: deck.id }); }
+        if (deck.doneAt) { inv.push({ t: 'set', coll: 'decks', id: deck.id, key: 'doneAt', now: null, prev: deck.doneAt }); delete deck.doneAt; } // 끝낸 덱에 카드를 넣으면 다시 복습한다
         const id = uid();
         state.cards.push(SRS.newCard({ id, deckId: deck.id, front: d.front, back: d.back, createdAt: now }, now));
         del('cards', id);

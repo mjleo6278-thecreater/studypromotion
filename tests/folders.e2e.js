@@ -148,7 +148,7 @@ function seed() {
 
   console.log('4) 정리: 여러 덱 골라 한 번에 옮기기');
   await tap(page, '#deck-sort');
-  assert(await page.textContent('#deck-head-title') === '덱 정리' && await page.isVisible('#deck-sort-done') && await page.isHidden('#deck-form') && await page.isVisible('#fd-bar'), '정리 화면: 제목 · 끝내기 · 아래 막대, 새 덱 칸은 숨김');
+  assert(await page.textContent('#deck-head-title') === '덱 정리' && await page.isVisible('#deck-sort-done') && await page.isHidden('#deck-form') && await page.isVisible('#fd-bar'), '정리 화면: 제목 · 닫기 · 아래 막대, 새 덱 칸은 숨김');
   assert(await page.$eval('#fd-bar [data-fd-move]', (b) => b.disabled), '고르기 전에는 옮기기 단추가 꺼짐');
   await tap(page, '[data-sel-deck="d0"]');
   await tap(page, '[data-sel-deck="d1"]');
@@ -170,12 +170,12 @@ function seed() {
   await tap(page, `[data-sel-grp="${midId}"]`);
   assert(await page.textContent('#fd-bar b') === '덱을 고르세요', '한 번 더 = 모두 빼기');
   await tap(page, '#deck-sort-done');
-  assert(await page.textContent('#deck-head-title') === '덱' && await page.isHidden('#fd-bar') && await page.isVisible('#deck-form'), '끝내기 → 원래 목록');
+  assert(await page.textContent('#deck-head-title') === '덱' && await page.isHidden('#fd-bar') && await page.isVisible('#deck-form'), '닫기 → 원래 목록');
   // 휴대폰 뒤로 가기로도 끝남
   await tap(page, '#deck-sort');
   await page.goBack();
   await page.waitForTimeout(300);
-  assert(await page.textContent('#deck-head-title') === '덱' && await page.evaluate(() => App.view) === 'review', '뒤로 가기 = 정리 끝내기 (복습 탭에 그대로)');
+  assert(await page.textContent('#deck-head-title') === '덱' && await page.evaluate(() => App.view) === 'review', '뒤로 가기 = 정리 닫기 (복습 탭에 그대로)');
 
   console.log('5) ＋ 폴더: 만들고 바로 넣을 덱 고르기');
   await tap(page, '#deck-newfolder');
@@ -328,6 +328,63 @@ function seed() {
     const fit = await page.evaluate(() => [...document.querySelectorAll('.fd-folder, .fd-in .deck, .fd-tools, .fd-study .btn')].every((el) => { const r = el.getBoundingClientRect(); return r.right <= innerWidth + 1 && r.left >= -1; }));
     assert(fit && await noSideScroll(page), `${w}×${h}${dark ? ' 다크' : ''}: 폴더 줄과 덱이 화면 안, 옆으로 밀리지 않음`);
     await shot(page, `fd7-${w}${dark ? '-dark' : ''}`);
+    await page.context().close();
+  }
+
+  console.log('10) 끝낸 덱 (5.6): 정리 → 복습 끝내기 → 복습할 카드에서 빠짐 → 다시 복습하기');
+  for (const [w, dark] of [[390, false], [320, true]]) {
+    const n = (x) => x.evaluate(() => document.querySelector('#h-due').textContent);
+    const goHome = async () => { await page.evaluate(() => App.go('home')); await page.waitForTimeout(200); return +(await n(page)); };
+    const goReview = async () => { await page.evaluate(() => App.go('review')); await page.waitForTimeout(200); };
+    page = await open({ w, dark });
+    await tap(page, '#fd-suggest [data-sg-ok]');
+    const before = await goHome();
+    await goReview();
+    await tap(page, '#deck-sort');
+    assert(await page.isDisabled('[data-fd-finish]'), `${w}: 아무것도 안 고르면 ‘복습 끝내기’는 못 누름`);
+    const su = await st(page), fid = folderId(su, '수특');
+    await tap(page, `[data-sel-grp="${fid}"]`);
+    await tap(page, '[data-sel-deck="d0"]');
+    assert(await noSideScroll(page) && await page.evaluate(() => [...document.querySelectorAll('#fd-bar .btn')].every((b) => { const r = b.getBoundingClientRect(), q = b.querySelector('span'); return r.right <= innerWidth && q.scrollWidth <= q.clientWidth + 1; })), '아래 막대 단추 두 개가 잘리지 않음');
+    if (SHOTS) await page.evaluate(() => { document.querySelector('#toast').style.display = 'none'; });
+    await shot(page, `done1-sort-${w}`);
+    await tap(page, '[data-fd-finish]');
+    let x = await st(page);
+    const ids = x.decks.filter((d) => d.doneAt).map((d) => d.id);
+    const lost = x.cards.filter((c) => ids.includes(c.deckId) && c.due <= Date.now()).length;
+    assert(ids.length === 5 && ids.includes('d0') && x.cards.length === su.cards.length, '고른 덱 5개가 끝나고 카드는 그대로 남음');
+    assert(await page.textContent('#deck-head-title') === '덱' && !(await page.$(`[data-folder="${fid}"]`)) && /끝낸 덱 5개/.test(await page.textContent('[data-fd-done]')), '정리가 닫히고, 다 끝낸 폴더는 숨고, 맨 아래 ‘끝낸 덱 5개’');
+    assert(lost > 0 && await goHome() === before - lost, `홈 ‘복습할 카드’ ${before} → ${before - lost}`);
+    await goReview();
+    await tap(page, '[data-fd-done]');
+    if (SHOTS) await page.evaluate(() => { document.querySelector('#toast').style.display = 'none'; });
+    await shot(page, `done2-list-${w}`, true);
+    await tap(page, '[data-deck="d0"]');
+    assert(await page.isVisible('#deck-resume') && await page.isHidden('#deck-study') && await page.isHidden('#deck-voice') && await page.isHidden('#deck-finish') && /복습을 끝낸 덱/.test(await page.textContent('#deck-summary')), '끝낸 덱 화면: 다시 복습하기만');
+    if (SHOTS) await page.evaluate(() => { document.querySelector('#toast').style.display = 'none'; });
+    await shot(page, `done3-deck-${w}`);
+    if (SHOTS) await page.evaluate(() => { document.querySelector('#toast').style.display = ''; });
+    await tap(page, '#deck-resume');
+    assert(await page.isVisible('#deck-study') && await page.isEnabled('#deck-study') && !(await st(page)).decks.find((d) => d.id === 'd0').doneAt, '다시 복습하기 → 복습 시작이 돌아옴');
+    await tap(page, '#deck-finish');
+    assert((await st(page)).decks.find((d) => d.id === 'd0').doneAt > 0, '덱 화면에서도 복습 끝내기');
+    await tap(page, '#toast .toast-act');
+    assert(!(await st(page)).decks.find((d) => d.id === 'd0').doneAt, '되돌리기');
+    await tap(page, '#deck-finish');
+    await page.fill('#c-front', '새 단어'); await page.fill('#c-back', '뜻');
+    await page.locator('#card-form button').tap(); await page.waitForTimeout(200);
+    assert(!(await st(page)).decks.find((d) => d.id === 'd0').doneAt && await page.isVisible('#deck-study'), '끝낸 덱에 카드를 넣으면 다시 복습');
+    // 링크로 넣어도 다시 복습, 되돌리면 다시 끝난 덱
+    await page.evaluate(() => { App.store.update((s) => { s.decks.find((d) => d.id === 'd1').doneAt = 77; }); CardLink.apply({ cards: [['q', 'a']] }, { deckId: 'd1' }); });
+    const mid = (await st(page)).decks.find((d) => d.id === 'd1').doneAt;
+    await tap(page, '#toast .toast-act');
+    assert(!mid && (await st(page)).decks.find((d) => d.id === 'd1').doneAt === 77, '링크로 카드를 넣으면 다시 복습, 되돌리면 끝낸 덱으로');
+    await page.evaluate(() => { App.store.update((s) => s.decks.forEach((d) => { d.doneAt = 1; })); });
+    await goReview();
+    await tap(page, '#deck-back').catch(() => {});
+    assert(await goHome() === 0, '모두 끝내면 복습할 카드 0');
+    await goReview();
+    assert(/복습 중인 덱이 없어요/.test(await page.textContent('#deck-list')) && await page.isHidden('#deck-sort'), '모두 끝낸 목록');
     await page.context().close();
   }
 
