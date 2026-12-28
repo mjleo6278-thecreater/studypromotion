@@ -68,6 +68,7 @@ const seed = (vac) => ({
   await page.click('.rt-days [data-rt-day="3"]');
   await settle(page);
   assert(/수요일은 어떤 일과를/.test(await page.textContent('.ui-sheet')), '켜진 요일을 누르면 어떤 일과를 쓸지 물음');
+  assert(!(await page.$eval('#toast', (x) => x.classList.contains('show'))), '창을 열면 되돌리기 알림이 내려가서 고를 것을 가리지 않음');
   await page.click('.ui-back [data-ch="0"]');
   await settle(page);
   assert((await tabs(page)).join() === '월·화·목·금,*수요일,주말,등교일', '수요일만 따로: ' + (await tabs(page)).join());

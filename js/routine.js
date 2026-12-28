@@ -8,6 +8,9 @@
   const doc = root.document, App = root.App, R = root.RoutineCore, W = root.Winter, S = root.Schedule, Stats = root.Stats;
   if (!doc || !App || !R || !W || !doc.getElementById('view-routine')) return;
   const { store, $, esc, toast, ic } = App;
+  // '되돌리기' 알림이 떠 있는 채로 창을 열면 고를 것을 가리므로 먼저 내린다
+  const hush = () => $('#toast').classList.remove('show');
+  const pick = (title, opts) => { hush(); return App.choose(title, opts); };
   const now = () => App.now();
   const fm = (m) => Stats.formatMinutes(Math.max(0, Math.round(m)));
   const hm = (m) => S.fmtHM(m === R.DAY ? R.DAY : R.mod(m));
@@ -235,6 +238,7 @@
 
   /* ---------- 창 (다른 시트를 위에 띄우므로 ask-backdrop으로) ---------- */
   function dialog(id, title, body, wire) {
+    hush();
     const back = doc.createElement('div'), before = doc.activeElement;
     back.className = 'ask-backdrop';
     back.id = id;
@@ -426,7 +430,7 @@
     if (c.cur.days.length > 1) opts.push({ value: 'new', label: `${name}만 따로 만들기`, hint: '지금 일과를 복사해서 시작해요' });
     others.forEach((x) => opts.push({ value: x.id, label: `${setName(x)} 일과표와 같게`, hint: c.cur.days.length === 1 ? '지금 이 일과표는 없어져요' : `공부 ${fm(R.studyMin(x.blocks))}` }));
     if (!opts.length) return;
-    const v = await App.choose(`${name}은 어떤 일과를 쓸까요?`, opts);
+    const v = await pick(`${name}은 어떤 일과를 쓸까요?`, opts);
     if (v === undefined) return;
     const next = R.moveDay(routine(), d, v), own = next.sets.find((x) => x.days.includes(d));
     // 새로 떼어 냈으면 그 일과표를 보여 준다
@@ -435,7 +439,7 @@
   }
   async function split() {
     const r = routine(), cur = R.presetOf(r);
-    const v = await App.choose('요일을 어떻게 나눌까요?', R.PRESETS.map((p) => ({ value: p.id, label: p.name + (p.id === cur ? ' (지금)' : ''), hint: { all: '일과표 하나를 일주일 내내 써요', week: '월~금이 같고 토·일이 같아요', mwf: '학원처럼 하루 걸러 있는 일정에 맞아요', each: '일곱 요일을 따로 짜요' }[p.id] })), { note: '다른 묶음은 일과표를 열고 요일 단추를 눌러서 만들어요.' });
+    const v = await pick('요일을 어떻게 나눌까요?', R.PRESETS.map((p) => ({ value: p.id, label: p.name + (p.id === cur ? ' (지금)' : ''), hint: { all: '일과표 하나를 일주일 내내 써요', week: '월~금이 같고 토·일이 같아요', mwf: '학원처럼 하루 걸러 있는 일정에 맞아요', each: '일곱 요일을 따로 짜요' }[p.id] })), { note: '다른 묶음은 일과표를 열고 요일 단추를 눌러서 만들어요.' });
     if (v === undefined || v === cur) return;
     const n = R.PRESETS.find((p) => p.id === v);
     if (n.groups.length < r.sets.length && !(await App.ask(`일과표가 ${r.sets.length}개에서 ${n.groups.length}개로 줄어요. 묶음마다 첫 요일의 일과가 남아요. 바꿀까요?`, { ok: '바꾸기' }))) return;
@@ -452,7 +456,7 @@
     if (c.cur.blocks.length) opts.push({ value: 'clear', label: '칸 모두 비우기' });
     if (id === R.SCHOOL) opts.push({ value: 'noschool', label: '등교일 일과표 없애기', hint: '등교일에도 요일 일과표를 써요' });
     opts.push({ value: 'reset', label: '일과표 전부 지우기', hint: '모든 요일의 일과표를 지우고 처음부터' });
-    const v = await App.choose(`${name} 일과표`, opts);
+    const v = await pick(`${name} 일과표`, opts);
     if (!v) return;
     if (v === 'fill') openFill(id);
     else if (v === 'clear') setBlocks(id, [], `${name} 칸을 비웠어요`);
