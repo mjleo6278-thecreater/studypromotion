@@ -163,15 +163,16 @@
     const frees = [];
     let p = 0;
     meals.concat([{ a: awake, end: true }]).forEach((m) => { if (m.a > p) frees.push([p, m.a]); p = m.a + MEAL; });
-    const subs = (o.subs || []).filter(Boolean), chunk = Math.max(30, o.chunk || 90);
+    const subs = (o.subs || []).filter(Boolean), chunk = Math.max(10, o.chunk || 90), least = Math.min(30, chunk);
     let left = Math.max(0, o.study || 0), n = 0, put0 = 0;
     frees.forEach(([a, z]) => {
       let t = a;
-      while (left > 0 && z - t >= 30) {
-        const l = Math.min(chunk, left, Math.floor((z - t) / 30) * 30);
+      while (left > 0 && z - t >= least) {
+        let l = Math.min(chunk, left, Math.floor((z - t) / 5) * 5);
+        if (left - l < 15 && t + left <= z) l = left; // 몇 분만 남으면 새 칸 대신 이 칸을 늘린다
         blocks.push(mk({ k: 'study', sid: subs.length ? subs[n++ % subs.length] : null, t: '' }, W + t, l, uid()));
         t += l; left -= l; put0 += l;
-        if (left > 0 && z - t >= REST + 30) { life('쉬기', t, REST); t += REST; } else break;
+        if (left > 0 && z - t >= REST + least) { life('쉬기', t, REST); t += REST; } else break;
       }
       if (z > t) life(z - t > 60 ? '자유' : '쉬기', t, z - t);
     });
