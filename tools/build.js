@@ -28,6 +28,7 @@ fs.writeFileSync(path.join(dist, 'studypromotion.html'), html);
 const files = ['index.html', 'styles.css', 'manifest.webmanifest', 'sw.js', 'README.md'];
 for (const f of fs.readdirSync(path.join(root, 'js'))) files.push('js/' + f);
 for (const f of fs.readdirSync(path.join(root, 'icons'))) files.push('icons/' + f);
+for (const f of fs.readdirSync(path.join(root, 'ads'))) files.push('ads/' + f); // 광고 영상 (js/ad.js, 서비스 워커는 저장하지 않음)
 for (const f of fs.readdirSync(path.join(root, 'fonts/pretendard'), { recursive: true })) {
   if (fs.statSync(path.join(root, 'fonts/pretendard', f)).isFile()) files.push('fonts/pretendard/' + f);
 }

@@ -4810,3 +4810,19 @@ html.winter .rd-track .pt-piece .scarf { display: inline; fill: #e64a4a; }
 .rt-type-in { max-width: 260px; margin: 4px auto 14px; }
 .rt-type-in input { font-size: 22px; font-weight: 600; padding: 12px 4px; }
 .rt-box #rt-type-info { text-align: center; }
+
+/* ===== v5.6: 광고 (js/ad.js) ===== */
+.ad { position: fixed; inset: 0; z-index: 1045; background: #000; color: #fff; }
+html.ad-on, html.ad-on body { overflow: hidden; }
+.ad-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.ad-tap { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ad-tap:focus-visible { outline: 3px solid #fff; outline-offset: -4px; }
+.ad-bar { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); left: calc(12px + env(safe-area-inset-left, 0px)); right: calc(12px + env(safe-area-inset-right, 0px)); display: flex; align-items: center; gap: 8px; pointer-events: none; }
+.ad-tag { margin-right: auto; padding: 4px 9px; border-radius: 6px; background: rgba(0, 0, 0, .6); font-size: 12.5px; font-weight: 600; }
+.ad-btn { pointer-events: auto; min-height: 44px; padding: 0 14px; border: 1px solid rgba(255, 255, 255, .35); border-radius: 999px; background: rgba(0, 0, 0, .62); color: #fff; font: inherit; font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; }
+.ad-btn:disabled { color: rgba(255, 255, 255, .8); cursor: default; }
+.ad-ask { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, .55); color: var(--text); }
+.ad-ask[hidden] { display: none; }
+.ad-url { display: flex; flex-direction: column; gap: 2px; }
+.ad-url span { font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.ad-yes { text-decoration: none; }
