@@ -191,6 +191,7 @@
      화면을 옮길 때는 지금처럼 맨 위 칸의 주소만 바꾸므로 방문 기록이 쌓이지 않는다. */
   // 맨 위에 열려 있는 창(확인 창·선택 시트·메뉴·입력 창·열어 둔 덱)을 하나 닫는다. 닫을 게 있었으면 true
   function closeTopOverlay() {
+    if (window.Ad && window.Ad.back()) return true; // 광고 (js/ad.js)
     if (window.Story && window.Story.back()) return true; // 업데이트 이야기(화면 전체, js/story.js)
     if (window.Promo && window.Promo.back()) return true; // 시험범위 프로모션 장면 (js/promo.js)
     if (window.Recap && window.Recap.back()) return true; // 하루·연말 리캡 (js/recap.js)
@@ -809,6 +810,7 @@
     ].filter(Boolean), { cls: 'next-sheet', note: `집중한 ${Stats.formatMinutes(min)}은 기록했어요.` });
     nextOpen = false;
     if (somethingRunning()) return; // 고르는 동안 다른 창에서 이미 무언가를 시작함
+    const resting = pick !== 'sw' && pick !== 'again';
     if (pick === 'sw' && window.Stopwatch) {
       const keep = { label: timer.label, topicId: timer.topicId, taskId: timer.taskId };
       setMode('focus');
@@ -818,6 +820,7 @@
     } else if (pick === 'break') { if (timer.mode !== 'break') setMode('break'); startTimer(); }
     else if (pick === 'again') { setMode('focus'); startTimer(); }
     else setMode('focus'); // 그냥 끄기 (창을 그냥 닫아도 같다)
+    if (resting && window.Ad) window.Ad.maybeShow(); // 이어서 공부하지 않을 때만, 하루 한 번 (js/ad.js)
   }
 
   // 집중 타이머가 돌거나 멈춰 있는 중이면 'focus'/'break', 아니면 null (스톱워치와 동시에 재지 않게)
@@ -2078,8 +2081,8 @@
   }
 
   /* ---------- 앱 소개 ---------- */
-  const APP_VERSION = '5.5.1';
-  const APP_DATE = '2026년 12월 29일';
+  const APP_VERSION = '5.6';
+  const APP_DATE = '2026년 12월 30일';
   let aboutTimer = null;
   function stopAboutTrack() { clearInterval(aboutTimer); aboutTimer = null; }
   /* 업데이트 소식: 위에 큰 버전(앞자리 4·3·2) 탭, 그 아래 고른 큰 버전이 된 까닭(index.html #ver-majors)과 버전 칩.
@@ -2331,7 +2334,7 @@
     let swReg = null;
     let hadController = !!navigator.serviceWorker.controller;
     let reloading = false;
-    const busyNow = () => timer.running || !!(window.Lock && window.Lock.state) || !$('#ask').hidden || !!(window.Story && window.Story.isOpen) ||
+    const busyNow = () => timer.running || !!(window.Lock && window.Lock.state) || !$('#ask').hidden || !!(window.Story && window.Story.isOpen) || !!(window.Ad && window.Ad.isOpen) ||
       (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
     const applyUpdate = () => {
       if (reloading) return;
